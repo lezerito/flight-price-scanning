@@ -1,21 +1,22 @@
-"""Build docs/index.html from the SQLite history (served via GitHub Pages)."""
+"""Build docs/index.html from the SQLite history (served via GitHub Pages).
+
+Shows active watches only (expired windows drop off; their rows stay in the
+DB). A watch's series = daily best across all its origin cities.
+"""
 import datetime as dt
 import json
 import os
-import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import db
+import detect_deals
+import scan
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 TEMPLATE = os.path.join(os.path.dirname(__file__), "dashboard_template.html")
 OUT = os.path.join(ROOT, "docs", "index.html")
 CONFIG_PATH = os.path.join(ROOT, "config.json")
-
-SHORT = {("NYC", "TYO"): "→ TYO", ("NYC", "OSA"): "→ OSA",
-         ("TYO", "NYC"): "TYO →", ("OSA", "NYC"): "OSA →",
-         ("PAR", "NYC"): "PAR → NYC"}
 
 
 def build_data(conn, cfg):
@@ -25,78 +26,57 @@ def build_data(conn, cfg):
     last_day = meta["last"] or dt.date.today().isoformat()
     window_start = (dt.date.fromisoformat(last_day) - dt.timedelta(
         days=cfg["deal_rules"]["history_window_days"])).isoformat()
+    active = scan.active_watches(cfg, dt.date.today().isoformat())
+    recaps = {r["watch"]: r for r in detect_deals.recap(conn, cfg, last_day)}
 
     watches, series = [], []
-    for w in cfg["watches"]:
-        key = (w["origin"], w["destination"], w["cabin"])
-        best = conn.execute(
-            """SELECT * FROM observations
-               WHERE origin=? AND destination=? AND cabin=?
-                 AND observed_at=?
-               ORDER BY price_eur ASC LIMIT 1""", (*key, last_day)).fetchone()
+    for i, w in enumerate(active):
+        rc = recaps.get(w["name"], {})
+        best = rc.get("offers", [None])[0] if rc.get("offers") else None
         daily = conn.execute(
             """SELECT observed_at d, MIN(price_eur) p FROM observations
-               WHERE origin=? AND destination=? AND cabin=?
-                 AND observed_at >= ?
+               WHERE watch=? AND observed_at >= ?
                GROUP BY observed_at ORDER BY observed_at""",
-            (*key, window_start)).fetchall()
-        history = [r["p"] for r in daily if r["d"] != last_day]
-        median = round(statistics.median(history), 2) if len(history) >= \
-            cfg["deal_rules"]["min_history_days"] else None
-
+            (w["name"], window_start)).fetchall()
         # cheapest per departure day, latest scan (the month calendar)
         cal = conn.execute(
-            """SELECT depart_date, MIN(price_eur) p, airline FROM observations
-               WHERE origin=? AND destination=? AND cabin=?
-                 AND observed_at=?
+            """SELECT depart_date, MIN(price_eur) p, airline, origin_airport,
+                      destination_airport, baggage FROM observations
+               WHERE watch=? AND observed_at=?
                GROUP BY depart_date ORDER BY depart_date""",
-            (*key, last_day)).fetchall()
+            (w["name"], last_day)).fetchall()
         watches.append({
-            "name": w["name"], "origin": w["origin"],
-            "destination": w["destination"],
-            "months": w.get("months") or [w["month"]],
-            "median": median,
-            "best": {"price": best["price_eur"], "depart": best["depart_date"],
-                     "airline": best["airline"],
-                     "airports": (f"{best['origin_airport']}→"
-                                  f"{best['destination_airport']}"
-                                  if best["origin_airport"] else None),
-                     "link": best["deep_link"]} if best else None,
-            "calendar": [{"date": c["depart_date"], "price": c["p"],
-                          "airline": c["airline"]} for c in cal],
+            "name": w["name"], "slot": i % 4,
+            "window": rc.get("window"), "max_transfers": w.get("max_transfers"),
+            "origins": scan.origins(w), "months": scan.months(w),
+            "median": rc.get("median"),
+            "best": best,
+            "offers": rc.get("offers", []),
+            "calendar": [dict(c) for c in cal],
         })
         series.append({
-            "label": w["name"],
-            "short": SHORT.get((w["origin"], w["destination"]), w["destination"]),
-            "panel": w["panel"], "color_slot": len(series) % 4,
+            "label": w["name"], "short": w.get("short", w["name"]),
+            "panel": w["name"], "color_slot": i % 4,
             "points": [{"date": r["d"], "price": r["p"]} for r in daily],
         })
 
-    by_name = {w["name"]: w for w in watches}
-    trips = []
-    for pair in cfg.get("trip_pairs", []):
-        o, r = by_name.get(pair["out"]), by_name.get(pair["ret"])
-        if o and o["best"] and r and r["best"]:
-            trips.append({
-                "city": pair["city"],
-                "total": round(o["best"]["price"] + r["best"]["price"], 2),
-                "out_price": o["best"]["price"], "ret_price": r["best"]["price"],
-                "out_date": o["best"]["depart"], "ret_date": r["best"]["depart"],
-            })
-
+    names = [w["name"] for w in active] or [""]
     deals = conn.execute(
-        """SELECT d.detected_at, d.pct_below_median, o.origin, o.destination,
-                  o.cabin, o.depart_date, o.return_date, o.price_eur, o.deep_link
+        f"""SELECT d.detected_at, d.pct_below_median, d.reason, o.watch,
+                  o.origin_airport, o.destination_airport, o.depart_date,
+                  o.price_eur, o.baggage, o.transfers, o.deep_link
            FROM deals d JOIN observations o ON o.id = d.observation_id
-           ORDER BY d.detected_at DESC, o.price_eur ASC LIMIT 15""").fetchall()
+           WHERE o.watch IN ({','.join('?' * len(names))})
+           ORDER BY d.detected_at DESC, o.price_eur ASC LIMIT 15""",
+        names).fetchall()
 
     return {
         "generated_at": last_day,
         "n_observations": meta["n"],
         "first_observation": meta["first"] or "—",
+        "rules": cfg["deal_rules"],
         "watches": watches,
         "series": series,
-        "trips": trips,
         "deals": [dict(d) for d in deals],
     }
 

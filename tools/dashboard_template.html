@@ -106,42 +106,26 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>✈️ Flight Price Scanner — NYC ⇄ Japan · PAR → NYC</h1>
+  <h1>✈️ Flight Price Scanner — Japan → New York</h1>
   <div class="sub" id="generated"></div>
 
   <div class="tiles" id="tiles"></div>
 
   <div class="card">
+    <h2>Cheapest offers — latest scan</h2>
+    <p class="note">One-way, economy, max 1 stop (layover length unrestricted).
+      “Checked bag” comes from the fare: when not included it can usually be
+      added on the airline's site at booking, at extra cost.</p>
+    <div style="overflow-x:auto" id="offers-holder"></div>
+  </div>
+
+  <div class="card">
     <h2>Daily best price</h2>
-    <p class="note">Cheapest cached one-way fare found each scan day. The trip is
-      tracked as two legs (out: Sep 21–30, 2026 · back: any day Mar 2027) because
-      fares this far apart are booked as two one-ways. Prices in EUR, source
-      Aviasales — re-verify before booking. Year-over-year overlay (Y-1, Y-2, Y-3)
-      appears automatically once the history spans previous years.</p>
-    <div id="panel-out">
-      <h3 class="panel-title">Outbound — September 21–30, 2026</h3>
-      <div class="legend" id="out-legend"></div>
-      <div class="chartbox" id="out-box">
-        <svg id="out-chart" width="980" height="220" role="img" aria-label="Daily best outbound price per route"></svg>
-        <div class="tooltip" id="out-tip"></div>
-      </div>
-    </div>
-    <div id="panel-ret" style="margin-top:14px">
-      <h3 class="panel-title">Return — March 2027</h3>
-      <div class="legend" id="ret-legend"></div>
-      <div class="chartbox" id="ret-box">
-        <svg id="ret-chart" width="980" height="220" role="img" aria-label="Daily best return price per route"></svg>
-        <div class="tooltip" id="ret-tip"></div>
-      </div>
-    </div>
-    <div id="panel-par" style="margin-top:14px">
-      <h3 class="panel-title">Paris → New York — Aug 25 – Sep 3, 2026</h3>
-      <div class="legend" id="par-legend"></div>
-      <div class="chartbox" id="par-box">
-        <svg id="par-chart" width="980" height="200" role="img" aria-label="Daily best Paris to New York price"></svg>
-        <div class="tooltip" id="par-tip"></div>
-      </div>
-    </div>
+    <p class="note">Cheapest cached one-way fare found each scan day, across every
+      Japanese departure city (Tokyo, Osaka, Nagoya, Fukuoka, Sapporo, Okinawa) to
+      any New York airport (JFK, EWR, LGA). Prices in EUR, source Aviasales —
+      re-verify before booking.</p>
+    <div id="panels"></div>
     <details style="margin-top:8px"><summary>View as table</summary>
       <div style="overflow-x:auto"><table class="flat" id="line-table"></table></div>
     </details>
@@ -161,8 +145,7 @@
 
   <div class="card">
     <h2>Detected deals</h2>
-    <p class="note">Triggered when a price falls below the 15th percentile of recent
-      scans, or ≥25% (economy) / ≥30% (business) below the recent median.</p>
+    <p class="note" id="deal-rules"></p>
     <div style="overflow-x:auto" id="deals-holder"></div>
   </div>
 
@@ -170,10 +153,10 @@
     <h2>Manual search</h2>
     <p class="note">Opens Google Flights with your query (live prices, bookable link).</p>
     <form class="search" id="search-form">
-      <label>From <input name="o" value="EWR" size="6" required></label>
-      <label>To <input name="d" value="TYO" size="6" required></label>
-      <label>Depart <input name="dep" type="date" value="2026-09-21" required></label>
-      <label>Return (empty = one-way) <input name="ret" type="date" value="2027-03-10"></label>
+      <label>From <input name="o" value="TYO" size="6" required></label>
+      <label>To <input name="d" value="NYC" size="6" required></label>
+      <label>Depart <input name="dep" type="date" value="2027-02-17" required></label>
+      <label>Return (empty = one-way) <input name="ret" type="date" value=""></label>
       <label>Cabin
         <select name="cabin">
           <option value="">Economy</option>
@@ -195,40 +178,54 @@ document.getElementById("generated").textContent =
   "Last scan: " + DATA.generated_at + " · " + DATA.n_observations +
   " price observations collected since " + DATA.first_observation;
 
-/* ---------- stat tiles: one per leg + round-trip totals ---------- */
+const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const bagLabel = b => b == null ? "unknown" : b === "none" ? "not incl." : "✓ " + b;
+const stopsLabel = n => n == null ? "?" : n === 0 ? "direct" : n + " stop" + (n > 1 ? "s" : "");
+const route = o => `${o.origin_airport || o.origin} → ${o.destination_airport || o.destination}`;
+
+/* ---------- stat tiles: one per watch ---------- */
 (function tiles() {
   const holder = document.getElementById("tiles");
-  DATA.watches.forEach((w, i) => {
+  if (!DATA.watches.length) { holder.innerHTML = '<div class="empty">No active watches.</div>'; return; }
+  DATA.watches.forEach(w => {
     const el = document.createElement("div");
     el.className = "tile";
-    if (!w.best) { el.innerHTML = `<div class="label"><span class="dot" style="background:var(${SERIES_VARS[i % 4]})"></span>${w.name}</div><div class="empty">no cached fare yet for ${w.months.join(", ")}</div>`; holder.appendChild(el); return; }
-    let delta = "";
+    const dot = `<span class="dot" style="background:var(${SERIES_VARS[w.slot]})"></span>`;
+    if (!w.best) { el.innerHTML = `<div class="label">${dot}${esc(w.name)}</div><div class="empty">no cached fare yet for ${esc(w.window)}</div>`; holder.appendChild(el); return; }
+    let delta;
     if (w.median != null) {
-      const pct = ((w.best.price - w.median) / w.median * 100);
+      const pct = ((w.best.price_eur - w.median) / w.median * 100);
       const cls = pct <= 0 ? "down" : "up";
-      const arrow = pct <= 0 ? "▼" : "▲";
-      delta = `<span class="${cls}">${arrow} ${Math.abs(pct).toFixed(0)}%</span> vs ${fmtEur(w.median)} recent median`;
-    } else {
-      delta = "collecting baseline…";
-    }
+      delta = `<span class="${cls}">${pct <= 0 ? "▼" : "▲"} ${Math.abs(pct).toFixed(0)}%</span> vs ${fmtEur(w.median)} recent median`;
+    } else delta = "collecting baseline…";
     el.innerHTML = `
-      <div class="label"><span class="dot" style="background:var(${SERIES_VARS[i % 4]})"></span>${w.name}</div>
-      <div class="value">${fmtEur(w.best.price)}</div>
+      <div class="label">${dot}${esc(w.name)}</div>
+      <div class="value">${fmtEur(w.best.price_eur)}</div>
       <div class="delta">${delta}</div>
-      <div class="dates">${w.best.depart}${w.best.airports ? " · " + w.best.airports : ""}${w.best.airline ? " · " + w.best.airline : ""}</div>
-      <a href="${w.best.link}" target="_blank" rel="noopener">Open offer →</a>`;
+      <div class="dates">${esc(w.best.depart_date)} · ${esc(route(w.best))} · ${esc(w.best.airline || "")} · ${stopsLabel(w.best.transfers)} · bag: ${esc(bagLabel(w.best.baggage))}</div>
+      <a href="${esc(w.best.deep_link)}" target="_blank" rel="noopener">Open offer →</a>`;
     holder.appendChild(el);
   });
-  DATA.trips.forEach(t => {
-    const el = document.createElement("div");
-    el.className = "tile";
-    el.innerHTML = `
-      <div class="label">🔁 ${t.city} round trip (two one-ways)</div>
-      <div class="value">${fmtEur(t.total)}</div>
-      <div class="delta">${fmtEur(t.out_price)} out + ${fmtEur(t.ret_price)} back</div>
-      <div class="dates">${t.out_date} → ${t.ret_date}</div>`;
-    holder.appendChild(el);
-  });
+  const t = document.createElement("div");
+  t.className = "tile";
+  t.innerHTML = `<div class="label">🎯 Alert target</div><div class="value">&lt; ${fmtEur(DATA.rules.absolute_below_eur)}</div>
+    <div class="delta">or ≥${DATA.rules.percentile_min_drop_pct}% under the recent median</div>
+    <div class="dates">${DATA.watches.map(w => esc(w.window)).join(" · ")}</div>`;
+  holder.appendChild(t);
+})();
+
+/* ---------- cheapest offers table ---------- */
+(function offers() {
+  const holder = document.getElementById("offers-holder");
+  const rows = DATA.watches.flatMap(w => w.offers.map(o => ({...o, watch: w.name})));
+  if (!rows.length) { holder.innerHTML = '<div class="empty">No cached fare in the window yet — coverage fills in as departure approaches.</div>'; return; }
+  holder.innerHTML = '<table class="flat"><tr><th>Depart</th><th>Route</th><th>Airline</th><th>Stops</th><th>Checked bag</th><th>Price</th><th></th></tr>' +
+    rows.map(o => `<tr>
+      <td>${esc(o.depart_date)}</td><td>${esc(route(o))}</td><td>${esc(o.airline || "")}</td>
+      <td>${stopsLabel(o.transfers)}</td>
+      <td style="color:${o.baggage && o.baggage !== "none" ? "var(--delta-good)" : "var(--muted)"}">${esc(bagLabel(o.baggage))}</td>
+      <td><b>${fmtEur(o.price_eur)}</b></td>
+      <td><a href="${esc(o.deep_link)}" target="_blank" rel="noopener">open →</a></td></tr>`).join("") + "</table>";
 })();
 
 /* ---------- line chart panels (economy / business — separate scales) ---------- */
@@ -312,9 +309,25 @@ function renderLinePanel(prefix, series, H) {
   svg.addEventListener("mouseleave", () => { tip.style.display = "none"; xh.style.display = "none"; });
 }
 
-renderLinePanel("out", DATA.series.filter(s => s.panel === "out"), 220);
-renderLinePanel("ret", DATA.series.filter(s => s.panel === "ret"), 220);
-renderLinePanel("par", DATA.series.filter(s => s.panel === "par"), 200);
+(function panels() {
+  const holder = document.getElementById("panels");
+  const names = [...new Set(DATA.series.map(s => s.panel))];
+  if (!names.length) { holder.innerHTML = '<div class="empty">No history yet.</div>'; return; }
+  names.forEach((name, i) => {
+    const id = "p" + i;
+    const w = DATA.watches.find(w => w.name === name);
+    holder.insertAdjacentHTML("beforeend", `
+      <div id="panel-${id}" style="margin-top:${i ? 14 : 0}px">
+        <h3 class="panel-title">${esc(name)}${w && w.window ? " — departures " + esc(w.window) : ""}</h3>
+        <div class="legend" id="${id}-legend"></div>
+        <div class="chartbox" id="${id}-box">
+          <svg id="${id}-chart" width="980" height="220" role="img" aria-label="Daily best price ${esc(name)}"></svg>
+          <div class="tooltip" id="${id}-tip"></div>
+        </div>
+      </div>`);
+    renderLinePanel(id, DATA.series.filter(s => s.panel === name), 220);
+  });
+})();
 
 (function lineTable() {
   const series = DATA.series.filter(s => s.points.length);
@@ -346,8 +359,8 @@ renderLinePanel("par", DATA.series.filter(s => s.panel === "par"), 200);
   function render(w) {
     // one weekday grid (Mon-Sun columns) per month the watch spans;
     // color scale shared across the whole watch
-    const byDate = Object.fromEntries(w.calendar.map(c => [c.date, c]));
-    const prices = w.calendar.map(c => c.price);
+    const byDate = Object.fromEntries(w.calendar.map(c => [c.depart_date, c]));
+    const prices = w.calendar.map(c => c.p);
     const lo = Math.min(...prices), hi = Math.max(...prices);
     let html = "";
     w.months.forEach(month => {
@@ -362,11 +375,11 @@ renderLinePanel("par", DATA.series.filter(s => s.panel === "par"), 200);
         const date = `${month}-${String(day).padStart(2, "0")}`;
         const c = byDate[date];
         if (c) {
-          const t = hi === lo ? 0 : (c.price - lo) / (hi - lo);
+          const t = hi === lo ? 0 : (c.p - lo) / (hi - lo);
           const idx = Math.min(ramp.length - 1, Math.floor(t * ramp.length));
-          const isBest = c.price === lo;
-          html += `<td class="${isBest ? "best" : ""}" data-d="${date}" data-p="${c.price}" data-a="${c.airline || ""}"
-            style="background:var(${ramp[idx]});color:${idx >= 3 ? "#fff" : "#0b0b0b"}">${day}${isBest ? "<br>" + fmtEur(c.price) : ""}</td>`;
+          const isBest = c.p === lo;
+          html += `<td class="${isBest ? "best" : ""}" data-d="${date}" data-p="${c.p}" data-a="${esc([c.airline, c.origin_airport && c.origin_airport + "→" + c.destination_airport, "bag: " + bagLabel(c.baggage)].filter(Boolean).join(" · "))}"
+            style="background:var(${ramp[idx]});color:${idx >= 3 ? "#fff" : "#0b0b0b"}">${day}${isBest ? "<br>" + fmtEur(c.p) : ""}</td>`;
         } else {
           html += `<td style="color:var(--muted)">${day}</td>`;
         }
@@ -379,7 +392,7 @@ renderLinePanel("par", DATA.series.filter(s => s.panel === "par"), 200);
       td.addEventListener("mousemove", ev => {
         tip.style.display = "block";
         tip.innerHTML = `<div class="t-date">${td.dataset.d}</div>
-          <div class="t-row"><span>${td.dataset.a || "best offer"}</span><b>${fmtEur(+td.dataset.p)}</b></div>`;
+          <div class="t-row"><span>${esc(td.dataset.a) || "best offer"}</span><b>${fmtEur(+td.dataset.p)}</b></div>`;
         const bx = holder.parentElement.getBoundingClientRect();
         tip.style.left = Math.min(ev.clientX - bx.left + 12, bx.width - 180) + "px";
         tip.style.top = (ev.clientY - bx.top + 14) + "px";
@@ -392,20 +405,26 @@ renderLinePanel("par", DATA.series.filter(s => s.panel === "par"), 200);
 
 /* ---------- deals ---------- */
 (function deals() {
+  const r = DATA.rules;
+  document.getElementById("deal-rules").textContent =
+    `Triggered when the day's best fare is under €${r.absolute_below_eur} (works from day one), ` +
+    `or below the ${r.percentile_trigger}th percentile of the last ${r.history_window_days} days AND ≥${r.percentile_min_drop_pct}% under their median, ` +
+    `or ≥${r.economy_drop_pct}% under that median. Relative rules need ≥${r.min_history_days} scan days.`;
   const holder = document.getElementById("deals-holder");
   if (!DATA.deals.length) {
-    holder.innerHTML = '<div class="empty">No deals detected yet — alerts start once ≥5 days of price history exist for a route.</div>';
+    holder.innerHTML = '<div class="empty">No deals detected yet for the active watches.</div>';
     return;
   }
-  holder.innerHTML = '<table class="flat"><tr><th>Detected</th><th>Route</th><th>Cabin</th><th>Dates</th><th>Price</th><th>vs median</th><th></th></tr>' +
+  holder.innerHTML = '<table class="flat"><tr><th>Detected</th><th>Route</th><th>Depart</th><th>Stops</th><th>Bag</th><th>Price</th><th>Why</th><th></th></tr>' +
     DATA.deals.map(d => `<tr>
-      <td>${d.detected_at}</td>
-      <td>${d.origin} → ${d.destination}</td>
-      <td><span class="pill">${d.cabin.toLowerCase()}</span></td>
-      <td>${d.depart_date}${d.return_date ? " → " + d.return_date : " (one-way)"}</td>
+      <td>${esc(d.detected_at)}</td>
+      <td>${esc(route(d))}</td>
+      <td>${esc(d.depart_date)}</td>
+      <td>${stopsLabel(d.transfers)}</td>
+      <td>${esc(bagLabel(d.baggage))}</td>
       <td><b>${fmtEur(d.price_eur)}</b></td>
-      <td style="color:var(--delta-good)">▼ ${d.pct_below_median}%</td>
-      <td><a href="${d.deep_link}" target="_blank" rel="noopener">book →</a></td>
+      <td style="color:var(--delta-good);font-size:12px">${esc(d.reason)}</td>
+      <td><a href="${esc(d.deep_link)}" target="_blank" rel="noopener">book →</a></td>
     </tr>`).join("") + "</table>";
 })();
 

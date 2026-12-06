@@ -1,9 +1,14 @@
-"""Daily scan: one Travelpayouts v3 one-way query per watched leg (whole
+"""Daily scan: one Travelpayouts v3 one-way query per (watch, origin city,
 departure month), recording every cached fare in SQLite.
 
-The trip is tracked as two one-way legs (out Sep 2026, back Mar 2027) because
-the API rejects round trips with a >30-day spread — and a 6-month stay is
-usually booked as two one-ways anyway.
+A watch may list several origin cities (`origins`, e.g. every Japanese city
+with NYC service) — results are stored per searched city but grouped by the
+watch name for deals and the dashboard. Fares are tracked one-way because the
+API rejects round trips with a >30-day spread.
+
+Per-watch filters: day-level `depart_from`/`depart_to` (the API only takes
+whole months), `max_transfers`. Watches whose window has fully passed are
+skipped, and departure days already in the past are dropped.
 
 MOCK_SCAN=1 (or --mock) generates plausible data with no API calls, including
 a 30-day backfill on an empty DB so the full pipeline can be tested.
@@ -43,59 +48,98 @@ def google_flights_link(origin, destination, depart):
             f"%20to%20{destination}%20on%20{depart}%20one%20way")
 
 
+# ---------------------------------------------------------------- watches
+
+def origins(watch):
+    return watch.get("origins") or [watch["origin"]]
+
+
+def months(watch):
+    return watch.get("months") or [watch["month"]]
+
+
+def window_end(watch):
+    """Last departure day the watch cares about."""
+    if watch.get("depart_to"):
+        return watch["depart_to"]
+    y, m = map(int, months(watch)[-1].split("-"))
+    nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
+    return (nxt - dt.timedelta(days=1)).isoformat()
+
+
+def active_watches(cfg, today):
+    """Watches whose departure window hasn't fully passed."""
+    return [w for w in cfg["watches"] if window_end(w) >= today]
+
+
+def keep(watch, row, today):
+    d = row["depart_date"]
+    if not d or d < today:
+        return False
+    if watch.get("depart_from") and d < watch["depart_from"]:
+        return False
+    if watch.get("depart_to") and d > watch["depart_to"]:
+        return False
+    mx = watch.get("max_transfers")
+    if mx is not None and row.get("transfers") is not None and row["transfers"] > mx:
+        return False
+    return True
+
+
 # ---------------------------------------------------------------- real scan
 
 def scan_travelpayouts(conn, cfg, today):
+    """Returns (observations inserted, list of error strings)."""
     import travelpayouts_client
-    n = 0
-    for watch in cfg["watches"]:
-        rows = []
-        for month in watch.get("months") or [watch["month"]]:
-            try:
-                rows += travelpayouts_client.one_way_prices(
-                    watch["origin"], watch["destination"], month,
-                    currency=cfg["currency"])
-            except Exception as e:  # keep scanning other watches/months
-                print(f"  travelpayouts error {watch['name']} {month}: {e}")
-        for r in rows:
-            if not r["depart_date"]:
-                continue
-            # API only takes whole months; enforce day-level window here.
-            if watch.get("depart_from") and r["depart_date"] < watch["depart_from"]:
-                continue
-            if watch.get("depart_to") and r["depart_date"] > watch["depart_to"]:
-                continue
-            db.insert_observation(conn, {
-                "observed_at": today, "source": "travelpayouts",
-                "origin": watch["origin"], "destination": watch["destination"],
-                "origin_airport": r["origin_airport"],
-                "destination_airport": r["destination_airport"],
-                "depart_date": r["depart_date"], "return_date": None,
-                "cabin": watch["cabin"], "price_eur": r["price_eur"],
-                "airline": r["airline"],
-                "deep_link": r["link"] or google_flights_link(
-                    watch["origin"], watch["destination"], r["depart_date"]),
-            })
-            n += 1
-        time.sleep(0.3)
-    return n
+    n, errors = 0, []
+    for watch in active_watches(cfg, today):
+        for origin in origins(watch):
+            for month in months(watch):
+                if month < today[:7]:
+                    continue
+                try:
+                    rows = travelpayouts_client.one_way_prices(
+                        origin, watch["destination"], month,
+                        currency=cfg["currency"])
+                except Exception as e:  # keep scanning the rest
+                    errors.append(f"{watch['name']} {origin} {month}: {e}")
+                    print(f"  travelpayouts error {errors[-1]}")
+                    rows = []
+                for r in rows:
+                    if not keep(watch, r, today):
+                        continue
+                    db.insert_observation(conn, {
+                        "observed_at": today, "source": "travelpayouts",
+                        "watch": watch["name"],
+                        "origin": origin, "destination": watch["destination"],
+                        "origin_airport": r["origin_airport"],
+                        "destination_airport": r["destination_airport"],
+                        "depart_date": r["depart_date"], "return_date": None,
+                        "cabin": watch["cabin"], "price_eur": r["price_eur"],
+                        "airline": r["airline"], "transfers": r["transfers"],
+                        "baggage": r["baggage"],
+                        "deep_link": r["link"] or google_flights_link(
+                            origin, watch["destination"], r["depart_date"]),
+                    })
+                    n += 1
+                time.sleep(0.3)
+    return n, errors
 
 
 # ---------------------------------------------------------------- mock scan
 
-MOCK_BASE = {("NYC", "TYO"): 450, ("NYC", "OSA"): 480,
-             ("TYO", "NYC"): 420, ("OSA", "NYC"): 460}
+MOCK_AIRPORTS = {"TYO": "NRT", "OSA": "KIX", "NGO": "NGO", "FUK": "FUK",
+                 "SPK": "CTS", "OKA": "OKA", "NYC": "JFK"}
 
 
 def _mock_price(origin, destination, depart, day):
     seed = int(hashlib.md5(f"{origin}{destination}{depart}{day}".encode())
                .hexdigest()[:8], 16)
     rng = random.Random(seed)
-    base = MOCK_BASE[(origin, destination)]
-    price = base * rng.uniform(0.85, 1.20)
+    price = 520 * rng.uniform(0.85, 1.25)
     if rng.random() < 0.04:  # occasional genuine dip
         price *= 0.70
-    return round(price, 2)
+    return round(price, 2), rng
 
 
 def scan_mock(conn, cfg, today):
@@ -106,22 +150,25 @@ def scan_mock(conn, cfg, today):
     n = 0
     for day in days:
         day_s = day.isoformat()
-        for watch in cfg["watches"]:
-            for depart in date_grid(watch["mock_window"]):
-                db.insert_observation(conn, {
-                    "observed_at": day_s, "source": "mock",
-                    "origin": watch["origin"], "destination": watch["destination"],
-                    "origin_airport": "EWR" if watch["origin"] == "NYC" else "NRT",
-                    "destination_airport": "NRT" if watch["origin"] == "NYC" else "EWR",
-                    "depart_date": depart, "return_date": None,
-                    "cabin": watch["cabin"],
-                    "price_eur": _mock_price(watch["origin"], watch["destination"],
-                                             depart, day_s),
-                    "airline": "NH",
-                    "deep_link": google_flights_link(
-                        watch["origin"], watch["destination"], depart),
-                })
-                n += 1
+        for watch in active_watches(cfg, today):
+            for origin in origins(watch):
+                for depart in date_grid(watch["mock_window"]):
+                    price, rng = _mock_price(origin, watch["destination"], depart, day_s)
+                    db.insert_observation(conn, {
+                        "observed_at": day_s, "source": "mock",
+                        "watch": watch["name"],
+                        "origin": origin, "destination": watch["destination"],
+                        "origin_airport": MOCK_AIRPORTS.get(origin, origin),
+                        "destination_airport": rng.choice(["JFK", "EWR", "LGA"]),
+                        "depart_date": depart, "return_date": None,
+                        "cabin": watch["cabin"], "price_eur": price,
+                        "airline": rng.choice(["NH", "JL", "KE", "UA"]),
+                        "transfers": rng.choice([0, 1, 1]),
+                        "baggage": rng.choice(["none", "1 pc, 23 kg", "2 pc, 46 kg"]),
+                        "deep_link": google_flights_link(
+                            origin, watch["destination"], depart),
+                    })
+                    n += 1
     return n
 
 
@@ -135,8 +182,8 @@ def main():
             n = scan_mock(conn, cfg, today)
             print(f"mock scan: {n} observations")
         else:
-            n = scan_travelpayouts(conn, cfg, today)
-            print(f"travelpayouts: {n} observations")
+            n, errors = scan_travelpayouts(conn, cfg, today)
+            print(f"travelpayouts: {n} observations, {len(errors)} errors")
     conn.close()
 
 

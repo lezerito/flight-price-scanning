@@ -3,6 +3,28 @@
 One entry per date, newest first. Append an entry for every session that
 changes code, config, data handling, or project status.
 
+
+## 2026-12-06 — switched to Japan → NYC, Feb 17–27 2027; daily recap
+
+- Status on return: 137 daily-scan commits, all runs green, 958 observations,
+  31 deals (alerts did send — `deals.emailed` was just never set).
+- Retired all 5 watches (4 had expired windows). New single watch "Japan ->
+  New York": origins TYO/OSA/NGO/FUK/SPK/OKA → NYC, month 2027-02, window
+  02-17..02-27, max 1 transfer. Live probe: only TYO has cached fares yet
+  (3 in window, €467–490).
+- Checked bag: decoded from `static_fare_key` in the link (L0 / L1_pcs_kg),
+  new `baggage` column; bag-less fares kept and labeled (user decision).
+  Also new `watch` + `transfers` columns (auto-migrated on connect).
+- Deal rules: + absolute < €450, percentile now also needs ≥10% under median.
+- Daily recap email every run (deals on top, top-6 offers, trend, API
+  errors); `MAIL_TO` now comma-separated → added ssbaran412@gmail.com.
+- Expired watches / past departure days skipped automatically. Dashboard
+  generalized to dynamic per-watch panels + "cheapest offers" table with
+  stops & bag; round-trip tiles removed. `FLIGHT_DB` env for testing on a
+  DB copy. Verified: live scan into a copy, deal-rule cases, screenshots.
+- Open idea: extra free sources (see user discussion — Google Flights via
+  fast-flights / SerpApi free tier) not built.
+
 ## 2026-07-18 (night, 3) — Paris → New York added as 5th watch
 
 - One-off search PAR→NYC one-way Aug 25 – Sep 3 found €292–€396 (cheapest

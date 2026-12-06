@@ -1,24 +1,31 @@
-# Workflow: Flight Price Scan (NYC ⇄ Japan)
+# Workflow: Flight Price Scan (Japan → New York)
 
 ## Objective
-Collect flight prices daily for EWR/JFK ⇄ Japan as **four one-way legs**
-(NYC→TYO and NYC→OSA in Sep 2026; TYO→NYC and OSA→NYC in Mar 2027), build a
-price history, detect deals, email alerts in EUR with booking links, and
-publish an HTML dashboard with round-trip totals (out + back).
+Collect one-way economy fares daily for **any Japanese city → any New York
+airport** (JFK/EWR/LGA), departing **Feb 17–27, 2027**, max 1 stop. Build a
+price history, detect deals, send a **daily recap email** (deals on top) in
+EUR with booking links + checked-bag info, and publish an HTML dashboard.
+(Earlier watches — NYC⇄Japan Sep 2026/Mar 2027, PAR→NYC — retired
+2026-12-06; their rows stay in the DB with `watch` NULL.)
 
 ## Inputs
-- `config.json` — watched routes (origin/destination/cabin + depart/return
-  months), deal thresholds.
+- `config.json` — watches and deal thresholds. Watch schema: `name`,
+  `origins` (list of city codes; or single `origin`), `destination`, `cabin`,
+  `months` (API takes whole months), optional `depart_from`/`depart_to`
+  (day-level window), `max_transfers`, `mock_window`.
 - Secrets in `.env` locally, GitHub Actions Secrets in the cloud:
-  `TRAVELPAYOUTS_TOKEN`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `MAIL_TO`.
+  `TRAVELPAYOUTS_TOKEN`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `MAIL_TO`
+  (comma-separated list of recipients).
 
 ## Tools (run in this order — or just `tools/run_daily.py` which chains them)
-1. `tools/scan.py` — one Travelpayouts v3 `prices_for_dates` query per leg
-   (`one_way=true`, whole departure month) → appends every cached fare to
-   `data/prices.sqlite`.
-2. `tools/detect_deals.py` — compares today's best vs rolling 30-day history.
-3. `tools/send_alert.py` — Gmail SMTP alert; prints instead of sending when
-   mail secrets are absent.
+1. `tools/scan.py` — one Travelpayouts v3 `prices_for_dates` query per
+   (watch, origin city, month) (`one_way=true`, limit 1000) → filters to the
+   day window / max stops / future dates → appends to `data/prices.sqlite`
+   with `watch`, `transfers`, `baggage`. Expired watches are skipped.
+2. `tools/detect_deals.py` — `detect()` deals per watch (best across all
+   origins); `recap()` builds the daily summary (best, trend, top offers).
+3. `tools/send_alert.py` — daily Gmail SMTP email, deal or not (deal → 🔥
+   subject). Without mail secrets it writes `.tmp/last_email.html` instead.
 4. `tools/build_dashboard.py` — regenerates `docs/index.html`.
 
 ## Scheduling
@@ -46,25 +53,48 @@ collecting/learning with no machine of ours running.
   8 months out have little/no cache at first (first real scan: 7 NYC→TYO
   fares, 0 for OSA and the Mar 2027 returns) — coverage grows as departure
   approaches; empty days are normal, not errors.
-- **Origin `NYC`** covers EWR + JFK + LGA; the actual airport of each offer
-  is recorded per observation.
-- **Quota**: 4 API calls/day (one per watch) — no quota concern. Travelpayouts
+- **City code `NYC`** covers EWR + JFK + LGA (all three seen in live data);
+  the actual airport of each offer is recorded per observation.
+- **Japan = 6 city codes**: TYO (NRT/HND), OSA (KIX/ITM), NGO, FUK, SPK
+  (CTS), OKA. The API has no country-level origin. 2026-12-06 probe: only
+  TYO had cached Feb-2027 fares (3 in window); the others return empty this
+  far out — expected, coverage grows.
+- **Checked baggage (2026-12-06)**: no API field/filter. Parsed from the
+  link's undocumented `static_fare_key`: `L0` = none, `L1_<pcs>_<kg total>`
+  = included (`kg` 0 = unspecified). ~42% of historical fares had no
+  checked bag. User decision: **keep bag-less fares** (bags can be added at
+  booking) and display the status; unparseable → "unknown". If every fare
+  starts showing "unknown", Aviasales changed the link format.
+- **Max 1 stop, no layover limit** (user: long layovers welcome). Filter
+  uses the API `transfers` field at scan time (2+ stops never stored).
+- **Quota**: ~6 API calls/day (one per origin city) — no quota concern. Travelpayouts
   asks to keep request rates modest; 0.3s pause between calls.
-- **Cold start**: no alerts until a route has ≥5 scan days of history
-  (`min_history_days`). Baseline = current month's scans, per user decision.
+- **Deal rules (user decision 2026-12-06)**: (a) day's best < €450
+  (`absolute_below_eur`, works from day 1); or (b) ≤ 15th percentile of the
+  last 30 days AND ≥10% under their median (`percentile_min_drop_pct` —
+  added because the percentile alone fired at -4%); or (c) ≥25% under the
+  median. (b)/(c) need ≥5 scan days (`min_history_days`).
+- **Daily recap email** (user decision 2026-12-06): sent every run, so
+  silence = something broke; API errors are listed in the email. One email
+  per day, deals shown on top. Recipients: whereislm@gmail.com +
+  ssbaran412@gmail.com (in `MAIL_TO`).
 - **Y-1/Y-2/Y-3 comparison**: impossible to backfill (no free historical
   airfare data). The dashboard overlays previous years automatically as the
   DB accumulates them (first Y-1 in Sep 2027).
-- **Re-alert suppression**: same route+cabin won't re-alert within 3 days
-  unless the price got another ≥1% cheaper.
+- **Re-alert suppression**: same watch won't re-flag a deal within 3 days
+  unless ≥1% cheaper (the recap still shows the current best daily).
+- **Testing against real history**: `FLIGHT_DB=/path/copy.sqlite` points
+  every tool at a copy; unset the GMAIL vars to get the email preview.
+- `deals.emailed` was never set before 2026-12-06 (emails did go out, per
+  Actions logs); set since.
 - **Mock mode** (`MOCK_SCAN=1` or `--mock`): full pipeline with generated
   data (uses `mock_*_window` grids in config), incl. a 30-day backfill on an
   empty DB. Delete `data/prices.sqlite` after mock testing.
 
 ## Outputs
 - `data/prices.sqlite` — growing observation + deal history (committed).
-- `docs/index.html` — dashboard (GitHub Pages once repo is public).
-- Email alert when a deal fires.
+- `docs/index.html` — dashboard (GitHub Pages), active watches only.
+- Daily recap email (deals on top).
 
 ## Edge cases
 - Dates are recorded from the machine's clock: the Actions runner uses UTC,

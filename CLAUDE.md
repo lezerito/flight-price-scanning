@@ -1,14 +1,17 @@
 # flight-price-scanning — Project Instructions
 
-Automated flight-price watcher, live and collecting daily. Five one-way
-watches: **NYC (EWR/JFK) → Tokyo/Osaka** (depart Sep 21–30, 2026),
-**Tokyo/Osaka → NYC** (return any day Mar 2027), and **Paris → New York**
-(Aug 25 – Sep 3, 2026). Runs on GitHub Actions, accumulates its own price
-history (the "learning"), emails deal alerts in EUR, publishes an HTML
-dashboard with round-trip totals for the Japan trip.
+Automated flight-price watcher, live and collecting daily. One watch since
+2026-12-06: **any Japanese city (TYO/OSA/NGO/FUK/SPK/OKA) → any New York
+airport (JFK/EWR/LGA)**, one-way economy, **depart Feb 17–27, 2027, max 1
+stop** (long layovers fine). Runs on GitHub Actions, accumulates its own
+price history (the "learning"), sends a daily recap email in EUR (deals on
+top), shows checked-bag status per fare, publishes an HTML dashboard.
+Earlier watches (NYC⇄Japan Sep 2026/Mar 2027, PAR→NYC) are retired; their
+rows stay in the DB.
 
 **Dashboard**: https://lezerito.github.io/flight-price-scanning/
-**Alerts**: whereislm@gmail.com, only when a deal fires (no daily digest).
+**Email**: daily recap to whereislm@gmail.com + ssbaran412@gmail.com
+(`MAIL_TO` secret, comma-separated).
 
 ## Orientation (read in this order)
 
@@ -16,10 +19,11 @@ dashboard with round-trip totals for the Japan trip.
    learned API constraints (one-way-only legs, economy-only, cache quirks).
 2. `log.md` — dated project journal. **Read it to know where things stand;
    append an entry after every working session that changes anything.**
-3. `config.json` — watches, deal thresholds. Watch schema: `month` (single)
-   or `months` (list, for windows spanning months), optional day-level
-   `depart_from`/`depart_to` bounds (the API only accepts whole months),
-   `panel` (which dashboard chart panel: out/ret/par), `mock_window`.
+3. `config.json` — watches, deal thresholds. Watch schema: `name`,
+   `origins` (list of city codes) or `origin`, `destination`, `months`
+   (the API only accepts whole months), optional day-level
+   `depart_from`/`depart_to`, `max_transfers`, `short` (chart label),
+   `mock_window`. Watches past their window are skipped automatically.
 
 ## Key facts
 
@@ -31,7 +35,7 @@ dashboard with round-trip totals for the Japan trip.
   `tools/run_daily.py` (scan → detect deals → email → rebuild dashboard)
   and commits `data/` + `docs/` back to `main`; Pages redeploys on push.
 - **Data source**: Travelpayouts/Aviasales v3 `prices_for_dates`, one query
-  per watch-month, `one_way=true`, cached prices (~48h old, re-verify before
+  per (watch, origin city, month), `one_way=true`, cached prices (~48h old, re-verify before
   booking). Hard limits verified live: rejects round trips with >30-day
   spread (hence one-way legs) and is **economy-only** (business rejected —
   parked; do not re-add `trip_class`). Amadeus Self-Service is DEAD
@@ -43,10 +47,16 @@ dashboard with round-trip totals for the Japan trip.
   must stay quoted), GitHub Actions Secrets in the cloud —
   `TRAVELPAYOUTS_TOKEN`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `MAIL_TO`.
   Update via `gh secret set NAME --body "..."`.
-- **Deal rules**: alert when today's best ≤ 15th percentile of the rolling
-  30-day history or ≥25% below its median; needs ≥5 scan days per route
-  (cold start); 3-day re-alert suppression unless ≥1% cheaper.
-- **Empty days are normal**: far-out windows (Mar 2027 returns) have thin
+- **Deal rules**: today's best < €450 (from day 1), or ≤ 15th percentile
+  of the rolling 30 days AND ≥10% under its median, or ≥25% under the
+  median (relative rules need ≥5 scan days); 3-day re-flag suppression
+  unless ≥1% cheaper.
+- **Checked bag**: parsed from the link's undocumented `static_fare_key`
+  (`L0` none, `L1_<pcs>_<kg>`), stored in `observations.baggage`. Bag-less
+  fares are kept (user decision) and labeled. See SOP.
+- **Testing on real history**: `FLIGHT_DB=<copy>.sqlite` + unset GMAIL vars
+  → live scan into the copy, email preview in `.tmp/last_email.html`.
+- **Empty days are normal**: far-out windows have thin
   cache; coverage grows as departure approaches. Zero observations for a
   watch is not an error.
 - **Testing without burning API cache**: `python tools/run_daily.py --mock`

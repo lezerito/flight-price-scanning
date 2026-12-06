@@ -1,4 +1,4 @@
-"""Daily orchestrator: scan -> detect deals -> email -> rebuild dashboard.
+"""Daily orchestrator: scan -> detect deals -> daily email -> rebuild dashboard.
 
 This is what GitHub Actions runs. Each step is fault-isolated: a mail failure
 never loses scan data.
@@ -24,25 +24,32 @@ def main():
               "(see README) or run with --mock. Nothing scanned.")
         return
 
+    errors = []
     conn = db.connect()
     with conn:
         if mock:
             print(f"[1/4] mock scan: {scan.scan_mock(conn, cfg, today)} observations")
         else:
-            print(f"[1/4] travelpayouts scan: {scan.scan_travelpayouts(conn, cfg, today)} observations")
+            n, errors = scan.scan_travelpayouts(conn, cfg, today)
+            print(f"[1/4] travelpayouts scan: {n} observations, {len(errors)} errors")
 
     with conn:
         deals = detect_deals.detect(conn, cfg, today)
-    conn.close()
+        recaps = detect_deals.recap(conn, cfg, today)
     print(f"[2/4] deals detected: {len(deals)}")
     if deals:
         print(json.dumps(deals, indent=2))
 
     try:
-        send_alert.send(deals)
-        print("[3/4] alerts done")
+        sent = send_alert.send(deals, recaps, today, cfg.get("dashboard_url"), errors)
+        if sent and deals:
+            with conn:
+                conn.executemany("UPDATE deals SET emailed=1 WHERE id=?",
+                                 [(d["deal_id"],) for d in deals])
+        print("[3/4] daily email done")
     except Exception as e:
-        print(f"[3/4] alert failed (non-fatal): {e}")
+        print(f"[3/4] email failed (non-fatal): {e}")
+    conn.close()
 
     import build_dashboard
     build_dashboard.main()

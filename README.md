@@ -1,11 +1,10 @@
 # flight-price-scanning
 
-Automated flight-price watcher: **NYC (EWR/JFK) ⇄ Japan (Tokyo/Osaka)**,
-out September 2026, back March 2027 — tracked as **two one-way legs** (the
-API caps round trips at a 30-day spread, and a 6-month stay is booked as two
-one-ways anyway). Scans daily on GitHub Actions, records every price in
-SQLite, emails deal alerts in EUR with booking links, and publishes an HTML
-dashboard with round-trip totals.
+Automated flight-price watcher: **any Japanese city → New York (JFK/EWR/LGA)**,
+one-way economy, departing **Feb 17–27, 2027**, max 1 stop. Scans daily on
+GitHub Actions, records every price in SQLite, sends a daily recap email in
+EUR (deals on top, checked-bag status per fare) and publishes an HTML
+dashboard.
 
 Data source: **Travelpayouts/Aviasales Data API** (free; cached prices from
 real searches). Amadeus Self-Service was decommissioned on 2026-07-17.
@@ -18,7 +17,8 @@ is parked until a viable free source exists.
    API token (profile → API).
 2. **Gmail app password**: https://myaccount.google.com/apppasswords.
 3. Add GitHub repo **Secrets** (Settings → Secrets and variables → Actions):
-   `TRAVELPAYOUTS_TOKEN`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `MAIL_TO`.
+   `TRAVELPAYOUTS_TOKEN`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `MAIL_TO`
+   (comma-separated for several recipients).
 4. Enable **GitHub Pages**: Settings → Pages → Deploy from branch →
    `main` / `docs/`. The dashboard then lives at
    `https://<user>.github.io/flight-price-scanning/`.

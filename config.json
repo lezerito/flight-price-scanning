@@ -1,96 +1,34 @@
 {
   "currency": "EUR",
+  "dashboard_url": "https://lezerito.github.io/flight-price-scanning/",
   "watches": [
     {
-      "name": "Outbound NYC -> Tokyo",
-      "origin": "NYC",
-      "destination": "TYO",
-      "cabin": "ECONOMY",
-      "month": "2026-09",
-      "panel": "out",
-      "mock_window": {
-        "start": "2026-09-21",
-        "end": "2026-09-30",
-        "step_days": 2
-      },
-      "depart_from": "2026-09-21"
-    },
-    {
-      "name": "Outbound NYC -> Osaka",
-      "origin": "NYC",
-      "destination": "OSA",
-      "cabin": "ECONOMY",
-      "month": "2026-09",
-      "panel": "out",
-      "mock_window": {
-        "start": "2026-09-21",
-        "end": "2026-09-30",
-        "step_days": 2
-      },
-      "depart_from": "2026-09-21"
-    },
-    {
-      "name": "Return Tokyo -> NYC",
-      "origin": "TYO",
+      "name": "Japan -> New York",
+      "short": "JP → NYC",
+      "origins": ["TYO", "OSA", "NGO", "FUK", "SPK", "OKA"],
       "destination": "NYC",
       "cabin": "ECONOMY",
-      "month": "2027-03",
-      "panel": "ret",
+      "months": ["2027-02"],
+      "depart_from": "2027-02-17",
+      "depart_to": "2027-02-27",
+      "max_transfers": 1,
       "mock_window": {
-        "start": "2027-03-01",
-        "end": "2027-03-31",
-        "step_days": 2
-      }
-    },
-    {
-      "name": "Return Osaka -> NYC",
-      "origin": "OSA",
-      "destination": "NYC",
-      "cabin": "ECONOMY",
-      "month": "2027-03",
-      "panel": "ret",
-      "mock_window": {
-        "start": "2027-03-01",
-        "end": "2027-03-31",
-        "step_days": 2
-      }
-    },
-    {
-      "name": "Paris -> New York",
-      "origin": "PAR",
-      "destination": "NYC",
-      "cabin": "ECONOMY",
-      "months": [
-        "2026-08",
-        "2026-09"
-      ],
-      "depart_from": "2026-08-25",
-      "depart_to": "2026-09-03",
-      "panel": "par",
-      "mock_window": {
-        "start": "2026-08-25",
-        "end": "2026-09-03",
+        "start": "2027-02-17",
+        "end": "2027-02-27",
         "step_days": 1
       }
-    }
-  ],
-  "trip_pairs": [
-    {
-      "city": "Tokyo",
-      "out": "Outbound NYC -> Tokyo",
-      "ret": "Return Tokyo -> NYC"
-    },
-    {
-      "city": "Osaka",
-      "out": "Outbound NYC -> Osaka",
-      "ret": "Return Osaka -> NYC"
     }
   ],
   "deal_rules": {
     "min_history_days": 5,
     "history_window_days": 30,
     "percentile_trigger": 15,
+    "percentile_min_drop_pct": 10,
     "economy_drop_pct": 25,
-    "business_drop_pct": 30
+    "business_drop_pct": 30,
+    "absolute_below_eur": 450
+  },
+  "recap": {
+    "top_n": 6
   }
 }

@@ -1,10 +1,14 @@
-"""Deal detection: compare today's best prices against the recent price
-history for the same route+cabin (rolling window, current month to start).
+"""Deal detection + daily recap data, per active watch.
 
-A deal fires when today's best price is below the configured percentile of
-daily best prices, or more than X% below the rolling median (X is higher for
-business class, to catch only big drops). With fewer than min_history_days of
-history, no alert fires (cold start — we're still collecting).
+A watch's daily best = cheapest fare across all its origin cities (rows are
+grouped by the `watch` column). A deal fires when today's best:
+  - is under the absolute target (`absolute_below_eur`) — works from day 1, or
+  - is at/below the rolling-window percentile AND at least
+    `percentile_min_drop_pct`% under the rolling median, or
+  - is `economy_drop_pct`% (business: `business_drop_pct`) under the median.
+The relative rules need `min_history_days` of history (cold start).
+Same watch won't re-flag within 3 days unless ≥1% cheaper — the daily recap
+email still shows the current best every day.
 """
 import datetime as dt
 import json
@@ -14,8 +18,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import db
+import scan
 
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "config.json")
+
+OBS_FIELDS = ("origin", "destination", "origin_airport", "destination_airport",
+              "cabin", "depart_date", "return_date", "price_eur", "airline",
+              "deep_link", "transfers", "baggage")
 
 
 def percentile(sorted_vals, pct):
@@ -26,79 +35,109 @@ def percentile(sorted_vals, pct):
     return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (k - lo)
 
 
+def daily_history(conn, watch_name, start, end):
+    """Daily best price per scan day in [start, end)."""
+    return [row["p"] for row in conn.execute(
+        """SELECT observed_at, MIN(price_eur) p FROM observations
+           WHERE watch=? AND observed_at >= ? AND observed_at < ?
+           GROUP BY observed_at ORDER BY observed_at""",
+        (watch_name, start, end))]
+
+
 def detect(conn, cfg, today):
     rules = cfg["deal_rules"]
-    window_start = (dt.date.fromisoformat(today)
-                    - dt.timedelta(days=rules["history_window_days"])).isoformat()
+    today_d = dt.date.fromisoformat(today)
+    window_start = (today_d - dt.timedelta(days=rules["history_window_days"])).isoformat()
     deals = []
-    routes = conn.execute(
-        """SELECT DISTINCT origin, destination, cabin FROM observations
-           """).fetchall()
-    for r in routes:
-        # Daily best price for this route+cabin over the window (excl. today).
-        history = [row["p"] for row in conn.execute(
-            """SELECT observed_at, MIN(price_eur) p FROM observations
-               WHERE origin=? AND destination=? AND cabin=?
-                 AND observed_at >= ? AND observed_at < ?
-               GROUP BY observed_at ORDER BY observed_at""",
-            (r["origin"], r["destination"], r["cabin"], window_start, today))]
-        if len(history) < rules["min_history_days"]:
+    for watch in scan.active_watches(cfg, today):
+        best = conn.execute(
+            """SELECT * FROM observations WHERE watch=? AND observed_at=?
+               ORDER BY price_eur ASC LIMIT 1""", (watch["name"], today)).fetchone()
+        if not best:
             continue
-        best_today = conn.execute(
-            """SELECT * FROM observations
-               WHERE origin=? AND destination=? AND cabin=?
-                 AND observed_at=?
-               ORDER BY price_eur ASC LIMIT 1""",
-            (r["origin"], r["destination"], r["cabin"], today)).fetchone()
-        if not best_today:
-            continue
-        median = statistics.median(history)
-        p_trigger = percentile(sorted(history), rules["percentile_trigger"])
-        drop_pct_needed = (rules["business_drop_pct"] if r["cabin"] == "BUSINESS"
-                           else rules["economy_drop_pct"])
-        pct_below = (median - best_today["price_eur"]) / median * 100
+        price = best["price_eur"]
+        history = daily_history(conn, watch["name"], window_start, today)
+        median = pct_below = None
         reasons = []
-        if best_today["price_eur"] <= p_trigger:
-            reasons.append(f"below {rules['percentile_trigger']}th percentile "
-                           f"of last {len(history)} days")
-        if pct_below >= drop_pct_needed:
-            reasons.append(f"{pct_below:.0f}% below {len(history)}-day median")
+        if rules.get("absolute_below_eur") and price < rules["absolute_below_eur"]:
+            reasons.append(f"under your €{rules['absolute_below_eur']} target")
+        if len(history) >= rules["min_history_days"]:
+            median = statistics.median(history)
+            pct_below = (median - price) / median * 100
+            p_trigger = percentile(sorted(history), rules["percentile_trigger"])
+            drop_needed = (rules["business_drop_pct"] if watch["cabin"] == "BUSINESS"
+                           else rules["economy_drop_pct"])
+            if price <= p_trigger and pct_below >= rules.get("percentile_min_drop_pct", 0):
+                reasons.append(f"below {rules['percentile_trigger']}th percentile of "
+                               f"last {len(history)} days, {pct_below:.0f}% under median")
+            elif pct_below >= drop_needed:
+                reasons.append(f"{pct_below:.0f}% below {len(history)}-day median")
         if not reasons:
             continue
-        # Don't re-alert the same route+cabin at the same or higher price
-        # within the last 3 days.
         recent = conn.execute(
             """SELECT MIN(o.price_eur) p FROM deals d
                JOIN observations o ON o.id = d.observation_id
-               WHERE o.origin=? AND o.destination=? AND o.cabin=?
-                 AND d.detected_at >= ?""",
-            (r["origin"], r["destination"], r["cabin"],
-             (dt.date.fromisoformat(today) - dt.timedelta(days=3)).isoformat())
+               WHERE o.watch=? AND d.detected_at >= ?""",
+            (watch["name"], (today_d - dt.timedelta(days=3)).isoformat())
         ).fetchone()["p"]
-        if recent is not None and best_today["price_eur"] >= recent * 0.99:
+        if recent is not None and price >= recent * 0.99:
             continue
-        conn.execute(
+        cur = conn.execute(
             """INSERT INTO deals (detected_at, observation_id, reason,
                                   baseline_median, pct_below_median)
                VALUES (?,?,?,?,?)""",
-            (today, best_today["id"], "; ".join(reasons), median,
-             round(pct_below, 1)))
+            (today, best["id"], "; ".join(reasons), median,
+             round(pct_below, 1) if pct_below is not None else None))
         deals.append({
-            "origin": best_today["origin"],
-            "destination": best_today["destination"],
-            "origin_airport": best_today["origin_airport"],
-            "destination_airport": best_today["destination_airport"],
-            "cabin": best_today["cabin"],
-            "depart_date": best_today["depart_date"],
-            "return_date": best_today["return_date"],
-            "price_eur": best_today["price_eur"],
-            "airline": best_today["airline"],
-            "deep_link": best_today["deep_link"],
-            "baseline_median": round(median, 2),
-            "pct_below_median": round(pct_below, 1),
+            "deal_id": cur.lastrowid, "watch": watch["name"],
+            **{k: best[k] for k in OBS_FIELDS},
+            "baseline_median": round(median, 2) if median is not None else None,
+            "pct_below_median": round(pct_below, 1) if pct_below is not None else None,
             "reason": "; ".join(reasons),
         })
     return deals
+
+
+def recap(conn, cfg, today):
+    """Per active watch: today's best, yesterday's best, median, and the
+    top-N cheapest distinct offers (one per departure day + airport pair)."""
+    rules = cfg["deal_rules"]
+    top_n = cfg.get("recap", {}).get("top_n", 6)
+    today_d = dt.date.fromisoformat(today)
+    window_start = (today_d - dt.timedelta(days=rules["history_window_days"])).isoformat()
+    out = []
+    for watch in scan.active_watches(cfg, today):
+        rows = conn.execute(
+            """SELECT * FROM observations WHERE watch=? AND observed_at=?
+               ORDER BY price_eur ASC""", (watch["name"], today)).fetchall()
+        seen, offers = set(), []
+        for r in rows:
+            key = (r["depart_date"], r["origin_airport"], r["destination_airport"],
+                   r["airline"])
+            if key in seen:
+                continue
+            seen.add(key)
+            offers.append({k: r[k] for k in OBS_FIELDS})
+            if len(offers) >= top_n:
+                break
+        history = daily_history(conn, watch["name"], window_start, today)
+        prev = conn.execute(
+            """SELECT observed_at, MIN(price_eur) p FROM observations
+               WHERE watch=? AND observed_at < ?
+               GROUP BY observed_at ORDER BY observed_at DESC LIMIT 1""",
+            (watch["name"], today)).fetchone()
+        out.append({
+            "watch": watch["name"],
+            "window": f"{watch.get('depart_from', '')} → {scan.window_end(watch)}",
+            "max_transfers": watch.get("max_transfers"),
+            "n_fares": len(rows),
+            "offers": offers,
+            "previous": {"date": prev["observed_at"], "price": prev["p"]} if prev else None,
+            "median": round(statistics.median(history), 2)
+                      if len(history) >= rules["min_history_days"] else None,
+            "history_days": len(history),
+        })
+    return out
 
 
 def main():

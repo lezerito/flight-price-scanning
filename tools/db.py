@@ -2,7 +2,9 @@
 import os
 import sqlite3
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "prices.sqlite")
+# FLIGHT_DB overrides the path (testing against a copy of the real history).
+DB_PATH = os.environ.get("FLIGHT_DB") or os.path.join(
+    os.path.dirname(__file__), "..", "data", "prices.sqlite")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS observations (
@@ -18,7 +20,10 @@ CREATE TABLE IF NOT EXISTS observations (
     cabin TEXT NOT NULL,                -- ECONOMY | BUSINESS
     price_eur REAL NOT NULL,
     airline TEXT,
-    deep_link TEXT
+    deep_link TEXT,
+    watch TEXT,                         -- config watch name (multi-origin watches)
+    transfers INTEGER,                  -- number of stops
+    baggage TEXT                        -- checked bag: "none" | "1 pc, 23 kg" | NULL=unknown
 );
 CREATE INDEX IF NOT EXISTS idx_obs_route ON observations
     (origin, destination, cabin, observed_at);
@@ -35,19 +40,31 @@ CREATE TABLE IF NOT EXISTS deals (
 """
 
 
+# Columns added after the first release: migrated in place on connect.
+MIGRATIONS = {"watch": "TEXT", "transfers": "INTEGER", "baggage": "TEXT"}
+
+
 def connect():
     path = os.path.abspath(DB_PATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
+    have = {r[1] for r in conn.execute("PRAGMA table_info(observations)")}
+    if have:
+        for col, typ in MIGRATIONS.items():
+            if col not in have:
+                conn.execute(f"ALTER TABLE observations ADD COLUMN {col} {typ}")
     conn.executescript(SCHEMA)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_obs_watch ON observations"
+                 " (watch, observed_at)")
     return conn
 
 
 def insert_observation(conn, obs: dict) -> int:
     cols = ("observed_at", "source", "origin", "destination", "origin_airport",
             "destination_airport", "depart_date", "return_date", "cabin",
-            "price_eur", "airline", "deep_link")
+            "price_eur", "airline", "deep_link", "watch", "transfers",
+            "baggage")
     cur = conn.execute(
         f"INSERT INTO observations ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
         [obs.get(c) for c in cols],
