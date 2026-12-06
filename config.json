@@ -46,10 +46,10 @@
       "_note": "Aviasales month cache, free, TRAVELPAYOUTS_TOKEN"
     },
     "google_flights": {
-      "enabled": true,
+      "enabled": false,
       "checked_bags": 1,
       "pause_s": 1.0,
-      "_note": "fast-flights scraper, free, no key; price includes 1 checked bag fee"
+      "_note": "fast-flights scraper, free, no key; price includes 1 checked bag fee. DISABLED 2026-12-06: Google blocks GitHub Actions IPs (works from a home connection)"
     },
     "serpapi": {
       "enabled": true,

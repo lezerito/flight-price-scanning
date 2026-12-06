@@ -45,7 +45,13 @@ collecting/learning with no machine of ours running.
   so the whole window is covered every few days.
 - A source failing 3 times in a row is dropped for that day (blocked/quota)
   and the error shows in the recap email; other sources continue.
-- fast-flights (3.1.0, verified 2026-12-06): city codes TYO/OSA/SPK/NYC work;
+- **fast-flights is blocked from GitHub Actions (2026-12-06)**: same code
+  returns 471 fares from a home Mac but "no flights found; received error"
+  / empty page from the Actions runner (Google bot-blocks datacenter IPs).
+  `google_flights` is disabled in config until it runs from a residential
+  connection (local scheduled job) or via a paid proxy integration
+  (fast-flights ships BrightData / SearchApi hooks).
+- fast-flights (3.1.0, verified 2026-12-06 from a home connection): city codes TYO/OSA/SPK/NYC work;
   ~1.3s/query; first request sometimes returns an unparseable page → 3
   retries. Unofficial — expect breakage on Google changes or datacenter-IP
   blocks; check the recap email for `google_flights` errors.

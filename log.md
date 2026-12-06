@@ -18,6 +18,9 @@ changes code, config, data handling, or project status.
 - Same-day reruns now replace that day's rows (no duplicates); recap
   dedupes per day/airline/departure airport; email + dashboard show source.
 - Manual workflow run has a `skip_email` input for test runs.
+- **Actions test run: Google blocks fast-flights from GitHub runners** (0
+  fares, "no flights found; received error"). Disabled `google_flights` in
+  config pending user decision (local Mac job vs SerpApi only vs proxy).
 
 ## 2026-12-06 — switched to Japan → NYC, Feb 17–27 2027; daily recap
 
