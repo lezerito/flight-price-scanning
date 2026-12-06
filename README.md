@@ -6,7 +6,9 @@ GitHub Actions, records every price in SQLite, sends a daily recap email in
 EUR (deals on top, checked-bag status per fare) and publishes an HTML
 dashboard.
 
-Data source: **Travelpayouts/Aviasales Data API** (free; cached prices from
+Data sources: **Google Flights** (via the free `fast-flights` scraper,
+prices include 1 checked bag), **SerpApi** (free tier) and **Duffel**
+(optional, ~$1.65/month), plus the **Travelpayouts/Aviasales Data API** (free; cached prices from
 real searches). Amadeus Self-Service was decommissioned on 2026-07-17.
 **Economy only** — the free API rejects business class, so business tracking
 is parked until a viable free source exists.
@@ -18,7 +20,9 @@ is parked until a viable free source exists.
 2. **Gmail app password**: https://myaccount.google.com/apppasswords.
 3. Add GitHub repo **Secrets** (Settings → Secrets and variables → Actions):
    `TRAVELPAYOUTS_TOKEN`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `MAIL_TO`
-   (comma-separated for several recipients).
+   (comma-separated for several recipients). Optional: `SERPAPI_KEY`
+   (https://serpapi.com, free plan), `DUFFEL_ACCESS_TOKEN` (https://duffel.com,
+   live token — billed per search beyond the free ratio).
 4. Enable **GitHub Pages**: Settings → Pages → Deploy from branch →
    `main` / `docs/`. The dashboard then lives at
    `https://<user>.github.io/flight-price-scanning/`.

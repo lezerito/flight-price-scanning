@@ -24,7 +24,7 @@ CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "config.json")
 
 OBS_FIELDS = ("origin", "destination", "origin_airport", "destination_airport",
               "cabin", "depart_date", "return_date", "price_eur", "airline",
-              "deep_link", "transfers", "baggage")
+              "deep_link", "transfers", "baggage", "source")
 
 
 def percentile(sorted_vals, pct):
@@ -112,14 +112,19 @@ def recap(conn, cfg, today):
                ORDER BY price_eur ASC""", (watch["name"], today)).fetchall()
         seen, offers = set(), []
         for r in rows:
-            key = (r["depart_date"], r["origin_airport"], r["destination_airport"],
-                   r["airline"])
+            # one line per day/airline/departure airport (NYC arrival
+            # variants of the same itinerary collapse to the cheapest)
+            key = (r["depart_date"], r["origin_airport"], r["airline"])
             if key in seen:
                 continue
             seen.add(key)
             offers.append({k: r[k] for k in OBS_FIELDS})
             if len(offers) >= top_n:
                 break
+        by_source = {r["source"]: r["n"] for r in conn.execute(
+            """SELECT source, COUNT(*) n FROM observations
+               WHERE watch=? AND observed_at=? GROUP BY source""",
+            (watch["name"], today))}
         history = daily_history(conn, watch["name"], window_start, today)
         prev = conn.execute(
             """SELECT observed_at, MIN(price_eur) p FROM observations
@@ -131,6 +136,7 @@ def recap(conn, cfg, today):
             "window": f"{watch.get('depart_from', '')} → {scan.window_end(watch)}",
             "max_transfers": watch.get("max_transfers"),
             "n_fares": len(rows),
+            "by_source": by_source,
             "offers": offers,
             "previous": {"date": prev["observed_at"], "price": prev["p"]} if prev else None,
             "median": round(statistics.median(history), 2)

@@ -5,10 +5,19 @@
     {
       "name": "Japan -> New York",
       "short": "JP → NYC",
-      "origins": ["TYO", "OSA", "NGO", "FUK", "SPK", "OKA"],
+      "origins": [
+        "TYO",
+        "OSA",
+        "NGO",
+        "FUK",
+        "SPK",
+        "OKA"
+      ],
       "destination": "NYC",
       "cabin": "ECONOMY",
-      "months": ["2027-02"],
+      "months": [
+        "2027-02"
+      ],
       "depart_from": "2027-02-17",
       "depart_to": "2027-02-27",
       "max_transfers": 1,
@@ -29,6 +38,50 @@
     "absolute_below_eur": 450
   },
   "recap": {
-    "top_n": 6
+    "top_n": 8
+  },
+  "sources": {
+    "travelpayouts": {
+      "enabled": true,
+      "_note": "Aviasales month cache, free, TRAVELPAYOUTS_TOKEN"
+    },
+    "google_flights": {
+      "enabled": true,
+      "checked_bags": 1,
+      "pause_s": 1.0,
+      "_note": "fast-flights scraper, free, no key; price includes 1 checked bag fee"
+    },
+    "serpapi": {
+      "enabled": true,
+      "searches_per_day": 7,
+      "pause_s": 0.5,
+      "origin_airports": [
+        "HND",
+        "NRT",
+        "KIX",
+        "ITM",
+        "NGO",
+        "FUK",
+        "CTS",
+        "OKA"
+      ],
+      "destination_airports": [
+        "JFK",
+        "EWR",
+        "LGA"
+      ],
+      "_note": "free tier 250/month -> 7/day rotating through dates; SERPAPI_KEY"
+    },
+    "duffel": {
+      "enabled": true,
+      "searches_per_day": 11,
+      "origins": [
+        "TYO",
+        "OSA",
+        "FUK"
+      ],
+      "pause_s": 0.5,
+      "_note": "$0.005/search with no bookings -> 11/day ~ $1.65/month; DUFFEL_ACCESS_TOKEN"
+    }
   }
 }

@@ -4,6 +4,21 @@ One entry per date, newest first. Append an entry for every session that
 changes code, config, data handling, or project status.
 
 
+## 2026-12-06 (2) — multi-source: Google Flights, SerpApi, Duffel
+
+- New sources (config `sources`, each optional): `google_flights` via
+  fast-flights 3.1.0 (free scraper; `checked_bags=1` so prices include a bag
+  fee; 6 cities × 11 dates = 66 queries, ~2.5 min; first live test: 471
+  fares, 0 errors, cheapest €494 Delta HND→LGA/EWR with bag), `serpapi`
+  (free 250/month → 7 searches/day rotating, all JP airports → JFK/EWR/LGA
+  per call), `duffel` (billed $0.005/search with no bookings → capped
+  11/day ≈ $1.65/month; prices converted to EUR via frankfurter.app).
+- SerpApi + Duffel built and unit-tested on mocked responses only —
+  waiting for the user's `SERPAPI_KEY` / `DUFFEL_ACCESS_TOKEN` secrets.
+- Same-day reruns now replace that day's rows (no duplicates); recap
+  dedupes per day/airline/departure airport; email + dashboard show source.
+- Manual workflow run has a `skip_email` input for test runs.
+
 ## 2026-12-06 — switched to Japan → NYC, Feb 17–27 2027; daily recap
 
 - Status on return: 137 daily-scan commits, all runs green, 958 observations,

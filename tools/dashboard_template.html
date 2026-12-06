@@ -113,7 +113,7 @@
 
   <div class="card">
     <h2>Cheapest offers — latest scan</h2>
-    <p class="note">One-way, economy, max 1 stop (layover length unrestricted).
+    <p class="note">One-way, economy, max 1 stop (layover length unrestricted), all sources.
       “Checked bag” comes from the fare: when not included it can usually be
       added on the airline's site at booking, at extra cost.</p>
     <div style="overflow-x:auto" id="offers-holder"></div>
@@ -123,7 +123,8 @@
     <h2>Daily best price</h2>
     <p class="note">Cheapest cached one-way fare found each scan day, across every
       Japanese departure city (Tokyo, Osaka, Nagoya, Fukuoka, Sapporo, Okinawa) to
-      any New York airport (JFK, EWR, LGA). Prices in EUR, source Aviasales —
+      any New York airport (JFK, EWR, LGA). Prices in EUR from Aviasales (cached),
+      Google Flights (live, includes 1 checked-bag fee), SerpApi and Duffel —
       re-verify before booking.</p>
     <div id="panels"></div>
     <details style="margin-top:8px"><summary>View as table</summary>
@@ -179,7 +180,8 @@ document.getElementById("generated").textContent =
   " price observations collected since " + DATA.first_observation;
 
 const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const bagLabel = b => b == null ? "unknown" : b === "none" ? "not incl." : "✓ " + b;
+const bagLabel = b => b == null ? "unknown" : b === "none" ? "not incl." : b.includes("fee incl") ? "✓ 1 bag, fee in price" : "✓ " + b;
+const SOURCE_LABEL = {travelpayouts: "Aviasales", google_flights: "Google Flights", serpapi: "Google (SerpApi)", duffel: "Duffel"};
 const stopsLabel = n => n == null ? "?" : n === 0 ? "direct" : n + " stop" + (n > 1 ? "s" : "");
 const route = o => `${o.origin_airport || o.origin} → ${o.destination_airport || o.destination}`;
 
@@ -219,12 +221,13 @@ const route = o => `${o.origin_airport || o.origin} → ${o.destination_airport 
   const holder = document.getElementById("offers-holder");
   const rows = DATA.watches.flatMap(w => w.offers.map(o => ({...o, watch: w.name})));
   if (!rows.length) { holder.innerHTML = '<div class="empty">No cached fare in the window yet — coverage fills in as departure approaches.</div>'; return; }
-  holder.innerHTML = '<table class="flat"><tr><th>Depart</th><th>Route</th><th>Airline</th><th>Stops</th><th>Checked bag</th><th>Price</th><th></th></tr>' +
+  holder.innerHTML = '<table class="flat"><tr><th>Depart</th><th>Route</th><th>Airline</th><th>Stops</th><th>Checked bag</th><th>Price</th><th>Source</th><th></th></tr>' +
     rows.map(o => `<tr>
       <td>${esc(o.depart_date)}</td><td>${esc(route(o))}</td><td>${esc(o.airline || "")}</td>
       <td>${stopsLabel(o.transfers)}</td>
       <td style="color:${o.baggage && o.baggage !== "none" ? "var(--delta-good)" : "var(--muted)"}">${esc(bagLabel(o.baggage))}</td>
       <td><b>${fmtEur(o.price_eur)}</b></td>
+      <td style="color:var(--muted);font-size:12px">${esc(SOURCE_LABEL[o.source] || o.source || "")}</td>
       <td><a href="${esc(o.deep_link)}" target="_blank" rel="noopener">open →</a></td></tr>`).join("") + "</table>";
 })();
 

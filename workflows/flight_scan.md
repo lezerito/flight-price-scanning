@@ -33,6 +33,30 @@ EUR with booking links + checked-bag info, and publish an HTML dashboard.
 commits `data/` + `docs/` back to the repo. This is how the system keeps
 collecting/learning with no machine of ours running.
 
+## Sources (config `sources`; each optional, skipped if its key is missing)
+| Source | Key | Cost | Granularity | Bag info |
+|---|---|---|---|---|
+| `travelpayouts` (Aviasales cache) | `TRAVELPAYOUTS_TOKEN` | free | month per origin city | parsed from link (`L0`/`L1_…`) |
+| `google_flights` (fast-flights scraper) | none | free | exact date × origin city (66/day) | price **includes 1 checked-bag fee** (`checked_bags=1`) |
+| `serpapi` (Google Flights API) | `SERPAPI_KEY` | free tier 250/month | exact date, all JP airports → all NYC airports in one call; 7/day rotating | from fare extensions text (best effort) |
+| `duffel` (airline offers) | `DUFFEL_ACCESS_TOKEN` | **$0.005/search** with no bookings (1500 free searches per order) | exact date × city; 11/day rotating ≈ $1.65/month | per-segment `baggages` |
+
+- Quota sources rotate through (origin, date) jobs day by day (`rotate()`),
+  so the whole window is covered every few days.
+- A source failing 3 times in a row is dropped for that day (blocked/quota)
+  and the error shows in the recap email; other sources continue.
+- fast-flights (3.1.0, verified 2026-12-06): city codes TYO/OSA/SPK/NYC work;
+  ~1.3s/query; first request sometimes returns an unparseable page → 3
+  retries. Unofficial — expect breakage on Google changes or datacenter-IP
+  blocks; check the recap email for `google_flights` errors.
+- Duffel test tokens return fictional "Duffel Airways" (owner `ZZ`) offers —
+  dropped. Prices are converted to EUR via frankfurter.app (ECB rates).
+  Duffel city-code origins (TYO/OSA/FUK) are untested live — if the API
+  rejects them, switch `sources.duffel.origins` to airport codes.
+- Mixing sources: the daily best is the cheapest across all sources, so the
+  baseline shifts when a source is added/removed; Google prices include a
+  bag fee, Aviasales ones often don't — the bag column tells which.
+
 ## Design decisions & constraints (learned)
 - **2026-07-17: Amadeus Self-Service portal decommissioned** (keys dead, new
   registrations closed since spring 2026). Travelpayouts/Aviasales v3
@@ -67,7 +91,7 @@ collecting/learning with no machine of ours running.
   starts showing "unknown", Aviasales changed the link format.
 - **Max 1 stop, no layover limit** (user: long layovers welcome). Filter
   uses the API `transfers` field at scan time (2+ stops never stored).
-- **Quota**: ~6 API calls/day (one per origin city) — no quota concern. Travelpayouts
+- **Quota**: Travelpayouts ~6 calls/day; other sources see the table above. Travelpayouts
   asks to keep request rates modest; 0.3s pause between calls.
 - **Deal rules (user decision 2026-12-06)**: (a) day's best < €450
   (`absolute_below_eur`, works from day 1); or (b) ≤ 15th percentile of the

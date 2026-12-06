@@ -126,6 +126,129 @@ def scan_travelpayouts(conn, cfg, today):
     return n, errors
 
 
+# ---------------------------------------------------------------- date-based sources
+# Google Flights (fast-flights), SerpApi and Duffel search one exact date per
+# call, unlike Travelpayouts' month cache. Each is optional: skipped when its
+# key is missing or `enabled` is false in config "sources".
+
+def watch_dates(watch, today):
+    """Every future departure day in the watch window."""
+    start = max(dt.date.fromisoformat(watch.get("depart_from") or months(watch)[0] + "-01"),
+                dt.date.fromisoformat(today))
+    end = dt.date.fromisoformat(window_end(watch))
+    return [(start + dt.timedelta(days=i)).isoformat()
+            for i in range((end - start).days + 1)]
+
+
+def rotate(jobs, per_day, today):
+    """Pick `per_day` jobs, rotating daily so every job gets covered over
+    successive days (quota-limited sources)."""
+    if not per_day or per_day >= len(jobs):
+        return jobs
+    k = (dt.date.fromisoformat(today).toordinal() * per_day) % len(jobs)
+    return [jobs[(k + i) % len(jobs)] for i in range(per_day)]
+
+
+def _insert(conn, watch, origin, source, r, today):
+    db.insert_observation(conn, {
+        "observed_at": today, "source": source, "watch": watch["name"],
+        "origin": origin, "destination": watch["destination"],
+        "origin_airport": r["origin_airport"],
+        "destination_airport": r["destination_airport"],
+        "depart_date": r["depart_date"], "return_date": None,
+        "cabin": watch["cabin"], "price_eur": r["price_eur"],
+        "airline": r["airline"], "transfers": r["transfers"],
+        "baggage": r["baggage"],
+        "deep_link": r["link"] or google_flights_link(
+            r["origin_airport"] or origin, r["destination_airport"] or watch["destination"],
+            r["depart_date"]),
+    })
+
+
+def scan_dated(conn, cfg, today, source, fetch, scfg, airports=False):
+    """Run `fetch(origin, date)` over (origin, date) jobs of every active
+    watch. airports=True → one job per date with the watch's airport lists
+    (SerpApi). Stops the source for the day after 3 consecutive failures
+    (likely blocked/quota) so it can't stall the run."""
+    n, errors, fails = 0, [], 0
+    for watch in active_watches(cfg, today):
+        dates = watch_dates(watch, today)
+        if airports:
+            jobs = [(None, d) for d in dates]
+        else:
+            jobs = [(o, d) for o in (scfg.get("origins") or origins(watch)) for d in dates]
+        for origin, date in rotate(jobs, scfg.get("searches_per_day"), today):
+            try:
+                rows = fetch(watch, origin, date)
+                fails = 0
+            except Exception as e:
+                fails += 1
+                errors.append(f"{source} {origin or ''} {date}: {str(e)[:160]}")
+                print(f"  {errors[-1]}")
+                if fails >= 3:
+                    errors.append(f"{source}: 3 failures in a row, skipped for today")
+                    return n, errors
+                continue
+            for r in rows:
+                if keep(watch, r, today):
+                    _insert(conn, watch, origin or (r["origin_airport"] or "?"), source, r, today)
+                    n += 1
+            time.sleep(scfg.get("pause_s", 0.5))
+    return n, errors
+
+
+def clear_today(conn, today):
+    """Re-running a day replaces its rows (keeps any a deal points to)."""
+    conn.execute("""DELETE FROM observations WHERE observed_at=? AND watch IS NOT NULL
+                    AND id NOT IN (SELECT observation_id FROM deals)""", (today,))
+
+
+def scan_all(conn, cfg, today):
+    """Every enabled source. Returns ({source: count}, errors)."""
+    sources = cfg.get("sources", {"travelpayouts": {}})
+    counts, errors = {}, []
+    clear_today(conn, today)
+    if sources.get("travelpayouts", {}).get("enabled", True):
+        counts["travelpayouts"], e = scan_travelpayouts(conn, cfg, today)
+        errors += e
+    g = sources.get("google_flights")
+    if g and g.get("enabled", True):
+        import google_flights_client as gf
+        counts["google_flights"], e = scan_dated(
+            conn, cfg, today, "google_flights",
+            lambda w, o, d: gf.one_way_prices(
+                o, w["destination"], d, currency=cfg["currency"],
+                max_stops=w.get("max_transfers", 1),
+                checked_bags=g.get("checked_bags", 1)), g)
+        errors += e
+    sp = sources.get("serpapi")
+    if sp and sp.get("enabled", True):
+        if os.environ.get("SERPAPI_KEY"):
+            import serpapi_client
+            counts["serpapi"], e = scan_dated(
+                conn, cfg, today, "serpapi",
+                lambda w, o, d: serpapi_client.one_way_prices(
+                    sp.get("origin_airports") or origins(w),
+                    sp.get("destination_airports") or [w["destination"]], d,
+                    currency=cfg["currency"], max_stops=w.get("max_transfers", 1)),
+                sp, airports=True)
+            errors += e
+        else:
+            print("  serpapi: SERPAPI_KEY not set, skipped")
+    du = sources.get("duffel")
+    if du and du.get("enabled", True):
+        if os.environ.get("DUFFEL_ACCESS_TOKEN"):
+            import duffel_client
+            counts["duffel"], e = scan_dated(
+                conn, cfg, today, "duffel",
+                lambda w, o, d: duffel_client.one_way_prices(
+                    o, w["destination"], d, max_stops=w.get("max_transfers", 1)), du)
+            errors += e
+        else:
+            print("  duffel: DUFFEL_ACCESS_TOKEN not set, skipped")
+    return counts, errors
+
+
 # ---------------------------------------------------------------- mock scan
 
 MOCK_AIRPORTS = {"TYO": "NRT", "OSA": "KIX", "NGO": "NGO", "FUK": "FUK",
@@ -182,8 +305,8 @@ def main():
             n = scan_mock(conn, cfg, today)
             print(f"mock scan: {n} observations")
         else:
-            n, errors = scan_travelpayouts(conn, cfg, today)
-            print(f"travelpayouts: {n} observations, {len(errors)} errors")
+            counts, errors = scan_all(conn, cfg, today)
+            print(f"scan: {counts}, {len(errors)} errors")
     conn.close()
 
 

@@ -17,6 +17,8 @@ PREVIEW = os.path.join(ROOT, ".tmp", "last_email.html")
 
 CELL = "padding:6px 8px;border-bottom:1px solid #eee;text-align:left"
 GREEN, MUTED, AMBER = "#0a7d32", "#777", "#9a6700"
+SOURCE_LABEL = {"travelpayouts": "Aviasales", "google_flights": "Google Flights",
+                "serpapi": "Google (SerpApi)", "duffel": "Duffel", "mock": "mock"}
 
 
 def eur(v):
@@ -37,6 +39,8 @@ def stops(n):
 def bag(b):
     if b is None:
         return f"<span style='color:{MUTED}'>unknown</span>"
+    if "fee incl" in b:
+        return f"<span style='color:{GREEN}'>✓ 1 bag, fee in price</span>"
     if b == "none":
         return f"<span style='color:{AMBER}'>not incl. — add at booking</span>"
     return f"<span style='color:{GREEN}'>✓ {h.escape(b)}</span>"
@@ -48,7 +52,7 @@ def route(o):
 
 def offer_table(offers):
     head = "".join(f"<th style='{CELL};color:{MUTED};font-weight:normal'>{c}</th>"
-                   for c in ("Depart", "Route", "Airline", "Stops", "Checked bag", "Price", ""))
+                   for c in ("Depart", "Route", "Airline", "Stops", "Checked bag", "Price", "Source", ""))
     rows = "".join(f"""<tr>
       <td style='{CELL}'>{nice_date(o['depart_date'])}</td>
       <td style='{CELL}'>{route(o)}</td>
@@ -56,6 +60,7 @@ def offer_table(offers):
       <td style='{CELL}'>{stops(o.get('transfers'))}</td>
       <td style='{CELL}'>{bag(o.get('baggage'))}</td>
       <td style='{CELL}'><b>{eur(o['price_eur'])}</b></td>
+      <td style='{CELL};color:{MUTED};font-size:12px'>{SOURCE_LABEL.get(o.get('source'), o.get('source') or '')}</td>
       <td style='{CELL}'><a href="{h.escape(o['deep_link'] or '#')}">open →</a></td>
     </tr>""" for o in offers)
     return (f"<table style='border-collapse:collapse;font-size:14px;width:100%'>"
@@ -72,7 +77,7 @@ def deal_block(d):
         · {h.escape(d.get('airline') or 'n/a')} · {stops(d.get('transfers'))}
         · checked bag: {bag(d.get('baggage'))}</div>
       <div style="color:{GREEN};margin:4px 0">{h.escape(d['reason'])} — {vs}</div>
-      <a href="{h.escape(d['deep_link'] or '#')}">Open offer on Aviasales →</a>
+      <a href="{h.escape(d['deep_link'] or '#')}">Open offer ({SOURCE_LABEL.get(d.get('source'), d.get('source'))}) →</a>
     </div>"""
 
 
@@ -98,7 +103,7 @@ def recap_block(r):
     stops_note = (f" · max {r['max_transfers']} stop" if r["max_transfers"] is not None else "")
     return f"""<h3 style="margin:18px 0 2px">{h.escape(r['watch'])}</h3>
       <div style="color:{MUTED};font-size:13px">Departures {h.escape(r['window'])}{stops_note}
-        · {r['n_fares']} fares cached today</div>
+        · {r['n_fares']} fares today ({', '.join(f"{SOURCE_LABEL.get(k, k)} {v}" for k, v in r.get('by_source', {}).items()) or 'none'})</div>
       <div style="font-size:26px;font-weight:bold;margin:6px 0 0">{eur(best['price_eur'])}</div>
       <div style="font-size:13px;margin-bottom:8px">{' · '.join(trend)}</div>
       {offer_table(r['offers'])}"""
@@ -115,7 +120,8 @@ def render(deals, recaps, today, dashboard_url=None, errors=()):
     if errors:
         parts.append(f"<p style='color:#c0392b'>⚠️ {len(errors)} API error(s) during the "
                      f"scan: {h.escape('; '.join(errors)[:600])}</p>")
-    foot = "flight-price-scanning · cached Aviasales prices in EUR (~48h old), verify before booking"
+    foot = ("flight-price-scanning · prices in EUR from Aviasales (cache ~48h), Google Flights "
+            "(live, incl. 1 checked-bag fee), SerpApi, Duffel — verify before booking")
     if dashboard_url:
         foot += f" · <a href='{dashboard_url}'>dashboard</a>"
     parts.append(f"<p style='color:#999;font-size:12px;margin-top:20px'>{foot}</p></body></html>")

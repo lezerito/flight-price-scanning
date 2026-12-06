@@ -30,8 +30,8 @@ def main():
         if mock:
             print(f"[1/4] mock scan: {scan.scan_mock(conn, cfg, today)} observations")
         else:
-            n, errors = scan.scan_travelpayouts(conn, cfg, today)
-            print(f"[1/4] travelpayouts scan: {n} observations, {len(errors)} errors")
+            counts, errors = scan.scan_all(conn, cfg, today)
+            print(f"[1/4] scan: {counts}, {len(errors)} errors")
 
     with conn:
         deals = detect_deals.detect(conn, cfg, today)
@@ -41,6 +41,8 @@ def main():
         print(json.dumps(deals, indent=2))
 
     try:
+        if os.environ.get("SKIP_EMAIL") == "true":
+            raise RuntimeError("SKIP_EMAIL=true (manual test run), not sending")
         sent = send_alert.send(deals, recaps, today, cfg.get("dashboard_url"), errors)
         if sent and deals:
             with conn:

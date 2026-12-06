@@ -34,7 +34,11 @@ rows stay in the DB.
 - **Runner**: `.github/workflows/daily-scan.yml`, daily 06:00 UTC. It runs
   `tools/run_daily.py` (scan → detect deals → email → rebuild dashboard)
   and commits `data/` + `docs/` back to `main`; Pages redeploys on push.
-- **Data source**: Travelpayouts/Aviasales v3 `prices_for_dates`, one query
+- **Sources** (2026-12-06): Travelpayouts (below) + Google Flights via
+  `fast-flights` (free scraper, price incl. 1 checked bag) + SerpApi (free
+  250/month) + Duffel (paid $0.005/search, capped 11/day). See the SOP
+  "Sources" table; secrets `SERPAPI_KEY`, `DUFFEL_ACCESS_TOKEN`.
+- **Travelpayouts**: Aviasales v3 `prices_for_dates`, one query
   per (watch, origin city, month), `one_way=true`, cached prices (~48h old, re-verify before
   booking). Hard limits verified live: rejects round trips with >30-day
   spread (hence one-way legs) and is **economy-only** (business rejected —
