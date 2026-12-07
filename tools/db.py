@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS observations (
     deep_link TEXT,
     watch TEXT,                         -- config watch name (multi-origin watches)
     transfers INTEGER,                  -- number of stops
-    baggage TEXT                        -- checked bag: "none" | "1 pc, 23 kg" | NULL=unknown
+    baggage TEXT,                       -- checked bag: "none" | "1 pc, 23 kg" | NULL=unknown
+    details TEXT                        -- itinerary JSON (see tools/itinerary.py)
 );
 CREATE INDEX IF NOT EXISTS idx_obs_route ON observations
     (origin, destination, cabin, observed_at);
@@ -41,7 +42,8 @@ CREATE TABLE IF NOT EXISTS deals (
 
 
 # Columns added after the first release: migrated in place on connect.
-MIGRATIONS = {"watch": "TEXT", "transfers": "INTEGER", "baggage": "TEXT"}
+MIGRATIONS = {"watch": "TEXT", "transfers": "INTEGER", "baggage": "TEXT",
+              "details": "TEXT"}
 
 
 def connect():
@@ -64,7 +66,7 @@ def insert_observation(conn, obs: dict) -> int:
     cols = ("observed_at", "source", "origin", "destination", "origin_airport",
             "destination_airport", "depart_date", "return_date", "cabin",
             "price_eur", "airline", "deep_link", "watch", "transfers",
-            "baggage")
+            "baggage", "details")
     cur = conn.execute(
         f"INSERT INTO observations ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
         [obs.get(c) for c in cols],

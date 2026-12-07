@@ -117,7 +117,7 @@ def scan_travelpayouts(conn, cfg, today):
                         "depart_date": r["depart_date"], "return_date": None,
                         "cabin": watch["cabin"], "price_eur": r["price_eur"],
                         "airline": r["airline"], "transfers": r["transfers"],
-                        "baggage": r["baggage"],
+                        "baggage": r["baggage"], "details": r.get("details"),
                         "deep_link": r["link"] or google_flights_link(
                             origin, watch["destination"], r["depart_date"]),
                     })
@@ -158,7 +158,7 @@ def _insert(conn, watch, origin, source, r, today):
         "depart_date": r["depart_date"], "return_date": None,
         "cabin": watch["cabin"], "price_eur": r["price_eur"],
         "airline": r["airline"], "transfers": r["transfers"],
-        "baggage": r["baggage"],
+        "baggage": r["baggage"], "details": r.get("details"),
         "deep_link": r["link"] or google_flights_link(
             r["origin_airport"] or origin, r["destination_airport"] or watch["destination"],
             r["depart_date"]),

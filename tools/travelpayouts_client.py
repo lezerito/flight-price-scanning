@@ -23,6 +23,8 @@ from urllib.parse import unquote
 
 import requests
 
+import itinerary
+
 API = "https://api.travelpayouts.com"
 
 
@@ -78,6 +80,7 @@ def one_way_prices(origin, destination, month, currency="EUR", limit=1000):
             "destination_airport": r.get("destination_airport"),
             "transfers": r.get("transfers"),
             "baggage": baggage_from_link(full),
+            "details": itinerary.dumps(itinerary.from_aviasales({**r, "link": full})),
             "link": full,
         })
     return out

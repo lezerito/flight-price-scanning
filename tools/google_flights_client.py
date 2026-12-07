@@ -12,6 +12,7 @@ unparseable page → retried.
 """
 import time
 
+import itinerary
 from fast_flights import FlightQuery, create_query, get_flights
 
 
@@ -47,6 +48,7 @@ def one_way_prices(origin, destination, date, currency="EUR", max_stops=1,
             "destination_airport": last_leg.to_airport.code,
             "transfers": len(f.flights) - 1,
             "baggage": bag,
+            "details": itinerary.dumps(itinerary.from_fast_flights(f)),
             "link": link,
         })
     return out

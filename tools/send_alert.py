@@ -10,7 +10,11 @@ never fails on missing mail config.
 import html as h
 import os
 import smtplib
+import sys
 from email.mime.text import MIMEText
+
+sys.path.insert(0, os.path.dirname(__file__))
+import itinerary  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 PREVIEW = os.path.join(ROOT, ".tmp", "last_email.html")
@@ -50,21 +54,31 @@ def route(o):
     return f"{o.get('origin_airport') or o['origin']} → {o.get('destination_airport') or o['destination']}"
 
 
-def offer_table(offers):
-    head = "".join(f"<th style='{CELL};color:{MUTED};font-weight:normal'>{c}</th>"
-                   for c in ("Depart", "Route", "Airline", "Stops", "Checked bag", "Price", "Source", ""))
-    rows = "".join(f"""<tr>
-      <td style='{CELL}'>{nice_date(o['depart_date'])}</td>
-      <td style='{CELL}'>{route(o)}</td>
-      <td style='{CELL}'>{h.escape(o.get('airline') or 'n/a')}</td>
-      <td style='{CELL}'>{stops(o.get('transfers'))}</td>
-      <td style='{CELL}'>{bag(o.get('baggage'))}</td>
-      <td style='{CELL}'><b>{eur(o['price_eur'])}</b></td>
-      <td style='{CELL};color:{MUTED};font-size:12px'>{SOURCE_LABEL.get(o.get('source'), o.get('source') or '')}</td>
-      <td style='{CELL}'><a href="{h.escape(o['deep_link'] or '#')}">open →</a></td>
-    </tr>""" for o in offers)
-    return (f"<table style='border-collapse:collapse;font-size:14px;width:100%'>"
-            f"<tr>{head}</tr>{rows}</table>")
+def airline_name(o):
+    a = o.get("airline")
+    return itinerary.airline(a) if a and len(a) == 2 else (a or "n/a")
+
+
+def itinerary_html(o):
+    return "".join(f"<div style='margin:2px 0'>{h.escape(l)}</div>"
+                   for l in itinerary.lines(o))
+
+
+def offer_card(o, n=None):
+    head = f"{n}. " if n else ""
+    return f"""
+    <div style="border:1px solid #ddd;border-radius:8px;padding:10px 14px;margin:8px 0;font-size:14px">
+      <div style="font-size:16px"><b>{head}{eur(o['price_eur'])}</b> · {nice_date(o['depart_date'])}
+        · {h.escape(airline_name(o))} · {stops(o.get('transfers'))}</div>
+      <div style="color:#222;margin:6px 0 4px;line-height:1.5">{itinerary_html(o)}</div>
+      <div style="font-size:13px">Checked bag: {bag(o.get('baggage'))}
+        <span style="color:{MUTED}"> · source {SOURCE_LABEL.get(o.get('source'), o.get('source') or '')}
+        · <a href="{h.escape(o['deep_link'] or '#')}" style="color:{MUTED}">booking link</a></span></div>
+    </div>"""
+
+
+def offer_list(offers):
+    return "".join(offer_card(o, i + 1) for i, o in enumerate(offers))
 
 
 def deal_block(d):
@@ -73,11 +87,8 @@ def deal_block(d):
     return f"""
     <div style="border:2px solid {GREEN};border-radius:8px;padding:14px;margin:10px 0">
       <div style="font-size:18px;font-weight:bold">🔥 {h.escape(d['watch'])}: {eur(d['price_eur'])}</div>
-      <div style="color:#333;margin:4px 0">{nice_date(d['depart_date'])} · {route(d)}
-        · {h.escape(d.get('airline') or 'n/a')} · {stops(d.get('transfers'))}
-        · checked bag: {bag(d.get('baggage'))}</div>
       <div style="color:{GREEN};margin:4px 0">{h.escape(d['reason'])} — {vs}</div>
-      <a href="{h.escape(d['deep_link'] or '#')}">Open offer ({SOURCE_LABEL.get(d.get('source'), d.get('source'))}) →</a>
+      {offer_card(d)}
     </div>"""
 
 
@@ -99,14 +110,15 @@ def recap_block(r):
     if r["median"]:
         trend.append(f"30-day median {eur(r['median'])}")
     else:
-        trend.append(f"baseline building ({r['history_days']} days so far)")
+        trend.append(f"baseline building ({r['history_days']} day"
+                     f"{'' if r['history_days'] == 1 else 's'} so far)")
     stops_note = (f" · max {r['max_transfers']} stop" if r["max_transfers"] is not None else "")
     return f"""<h3 style="margin:18px 0 2px">{h.escape(r['watch'])}</h3>
       <div style="color:{MUTED};font-size:13px">Departures {h.escape(r['window'])}{stops_note}
         · {r['n_fares']} fares today ({', '.join(f"{SOURCE_LABEL.get(k, k)} {v}" for k, v in r.get('by_source', {}).items()) or 'none'})</div>
       <div style="font-size:26px;font-weight:bold;margin:6px 0 0">{eur(best['price_eur'])}</div>
       <div style="font-size:13px;margin-bottom:8px">{' · '.join(trend)}</div>
-      {offer_table(r['offers'])}"""
+      {offer_list(r['offers'])}"""
 
 
 def render(deals, recaps, today, dashboard_url=None, errors=()):

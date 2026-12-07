@@ -12,6 +12,8 @@ import os
 
 import requests
 
+import itinerary
+
 API = "https://serpapi.com/search"
 
 
@@ -71,6 +73,7 @@ def one_way_prices(origins, destinations, date, currency="EUR", max_stops=1):
             "destination_airport": legs[-1]["arrival_airport"]["id"],
             "transfers": len(legs) - 1,
             "baggage": baggage_from_extensions(exts),
+            "details": itinerary.dumps(itinerary.from_serpapi(f)),
             "link": link,
         })
     return out

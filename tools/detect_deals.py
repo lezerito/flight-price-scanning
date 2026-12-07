@@ -24,7 +24,7 @@ CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "config.json")
 
 OBS_FIELDS = ("origin", "destination", "origin_airport", "destination_airport",
               "cabin", "depart_date", "return_date", "price_eur", "airline",
-              "deep_link", "transfers", "baggage", "source")
+              "deep_link", "transfers", "baggage", "source", "details")
 
 
 def percentile(sorted_vals, pct):

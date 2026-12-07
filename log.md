@@ -5,6 +5,20 @@ changes code, config, data handling, or project status.
 
 
 
+
+## 2026-12-07 (2) — full flight details in the daily email
+
+- User wants every flight's details in the email, no clicking. New
+  `tools/itinerary.py` + `observations.details` (JSON, auto-migrated).
+- Aviasales details decoded from the link `t=` param (local arrival time,
+  stop airports) + duration/duration_to (layover) + gate (seller).
+  SerpApi: per-leg times, flight numbers, layovers (overnight flag).
+- Email: one card per offer (price, date, airline, each leg / stop with
+  layover duration, total travel time, bag, source, link as fallback).
+- Verified: live Aviasales scan into a DB copy (e.g. AC 2 HND 18:50 → YYZ
+  14h25 layover → LGA 08:58 +1, consistent with 28h08) + doc-shaped SerpApi
+  mock; screenshot checked. SerpApi real-data rendering confirmed by the
+  next scheduled run.
 ## 2026-12-07 — Duffel removed, Google via SerpApi only (option B)
 
 - User decisions: drop Duffel (paid); Google Flights through SerpApi only,

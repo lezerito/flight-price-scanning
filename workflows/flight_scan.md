@@ -101,6 +101,15 @@ collecting/learning with no machine of ours running.
   checked bag. User decision: **keep bag-less fares** (bags can be added at
   booking) and display the status; unparseable → "unknown". If every fare
   starts showing "unknown", Aviasales changed the link format.
+- **Flight details in the email (user request 2026-12-07)**: the email
+  must be self-sufficient — every offer shows times, stops, layover
+  durations, flight numbers, seller; the link is secondary. Stored as JSON
+  in `observations.details` (`tools/itinerary.py`). Aviasales: decoded from
+  the link's undocumented `t=` param = airline(2) + local dep ts(10) + local
+  arr ts(10) + duration(6) + airport chain (e.g. `HNDYYZLGA`); layover =
+  `duration - duration_to`. SerpApi: per-leg times/flight numbers +
+  `layovers`. Airport/airline names: static maps in itinerary.py (unknown
+  codes fall back to the code — add new ones there).
 - **Max 1 stop, no layover limit** (user: long layovers welcome). Filter
   uses the API `transfers` field at scan time (2+ stops never stored).
 - **Quota**: Travelpayouts ~6 calls/day; other sources see the table above. Travelpayouts
