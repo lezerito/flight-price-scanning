@@ -39,7 +39,6 @@ collecting/learning with no machine of ours running.
 | `travelpayouts` (Aviasales cache) | `TRAVELPAYOUTS_TOKEN` | free | month per origin city | parsed from link (`L0`/`L1_…`) |
 | `google_flights` (fast-flights scraper) | none | free | exact date × origin city (66/day) | price **includes 1 checked-bag fee** (`checked_bags=1`) |
 | `serpapi` (Google Flights API) | `SERPAPI_KEY` | free tier 250/month | exact date, all JP airports → all NYC airports in one call; 7/day rotating | from fare extensions text (best effort) |
-| `duffel` (airline offers) | `DUFFEL_ACCESS_TOKEN` | **$0.005/search** with no bookings (1500 free searches per order) | exact date × city; 11/day rotating ≈ $1.65/month | per-segment `baggages` |
 
 - Quota sources rotate through (origin, date) jobs day by day (`rotate()`),
   so the whole window is covered every few days.
@@ -55,10 +54,12 @@ collecting/learning with no machine of ours running.
   ~1.3s/query; first request sometimes returns an unparseable page → 3
   retries. Unofficial — expect breakage on Google changes or datacenter-IP
   blocks; check the recap email for `google_flights` errors.
-- Duffel test tokens return fictional "Duffel Airways" (owner `ZZ`) offers —
-  dropped. Prices are converted to EUR via frankfurter.app (ECB rates).
-  Duffel city-code origins (TYO/OSA/FUK) are untested live — if the API
-  rejects them, switch `sources.duffel.origins` to airport codes.
+- **Duffel dropped (user decision 2026-12-06)**: not free for search-only
+  use ($0.005/search with no bookings). Don't re-add without asking.
+- **Google Flights strategy (user decision 2026-12-06)**: option B — rely
+  on SerpApi for Google prices; fast-flights stays disabled on Actions.
+  Option A (daily fast-flights job on the user's Mac feeding the repo) may
+  come later.
 - Mixing sources: the daily best is the cheapest across all sources, so the
   baseline shifts when a source is added/removed; Google prices include a
   bag fee, Aviasales ones often don't — the bag column tells which.

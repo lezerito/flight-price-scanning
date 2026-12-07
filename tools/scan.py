@@ -127,7 +127,7 @@ def scan_travelpayouts(conn, cfg, today):
 
 
 # ---------------------------------------------------------------- date-based sources
-# Google Flights (fast-flights), SerpApi and Duffel search one exact date per
+# Google Flights (fast-flights) and SerpApi search one exact date per
 # call, unlike Travelpayouts' month cache. Each is optional: skipped when its
 # key is missing or `enabled` is false in config "sources".
 
@@ -235,17 +235,6 @@ def scan_all(conn, cfg, today):
             errors += e
         else:
             print("  serpapi: SERPAPI_KEY not set, skipped")
-    du = sources.get("duffel")
-    if du and du.get("enabled", True):
-        if os.environ.get("DUFFEL_ACCESS_TOKEN"):
-            import duffel_client
-            counts["duffel"], e = scan_dated(
-                conn, cfg, today, "duffel",
-                lambda w, o, d: duffel_client.one_way_prices(
-                    o, w["destination"], d, max_stops=w.get("max_transfers", 1)), du)
-            errors += e
-        else:
-            print("  duffel: DUFFEL_ACCESS_TOKEN not set, skipped")
     return counts, errors
 
 

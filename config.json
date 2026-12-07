@@ -71,17 +71,6 @@
         "LGA"
       ],
       "_note": "free tier 250/month -> 7/day rotating through dates; SERPAPI_KEY"
-    },
-    "duffel": {
-      "enabled": true,
-      "searches_per_day": 11,
-      "origins": [
-        "TYO",
-        "OSA",
-        "FUK"
-      ],
-      "pause_s": 0.5,
-      "_note": "$0.005/search with no bookings -> 11/day ~ $1.65/month; DUFFEL_ACCESS_TOKEN"
     }
   }
 }

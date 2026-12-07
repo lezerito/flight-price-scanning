@@ -124,7 +124,7 @@
     <p class="note">Cheapest cached one-way fare found each scan day, across every
       Japanese departure city (Tokyo, Osaka, Nagoya, Fukuoka, Sapporo, Okinawa) to
       any New York airport (JFK, EWR, LGA). Prices in EUR from Aviasales (cached),
-      Google Flights (live, includes 1 checked-bag fee), SerpApi and Duffel —
+      Google Flights (live, includes 1 checked-bag fee) and SerpApi —
       re-verify before booking.</p>
     <div id="panels"></div>
     <details style="margin-top:8px"><summary>View as table</summary>
@@ -181,7 +181,7 @@ document.getElementById("generated").textContent =
 
 const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const bagLabel = b => b == null ? "unknown" : b === "none" ? "not incl." : b.includes("fee incl") ? "✓ 1 bag, fee in price" : "✓ " + b;
-const SOURCE_LABEL = {travelpayouts: "Aviasales", google_flights: "Google Flights", serpapi: "Google (SerpApi)", duffel: "Duffel"};
+const SOURCE_LABEL = {travelpayouts: "Aviasales", google_flights: "Google Flights", serpapi: "Google (SerpApi)"};
 const stopsLabel = n => n == null ? "?" : n === 0 ? "direct" : n + " stop" + (n > 1 ? "s" : "");
 const route = o => `${o.origin_airport || o.origin} → ${o.destination_airport || o.destination}`;
 

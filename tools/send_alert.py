@@ -18,7 +18,7 @@ PREVIEW = os.path.join(ROOT, ".tmp", "last_email.html")
 CELL = "padding:6px 8px;border-bottom:1px solid #eee;text-align:left"
 GREEN, MUTED, AMBER = "#0a7d32", "#777", "#9a6700"
 SOURCE_LABEL = {"travelpayouts": "Aviasales", "google_flights": "Google Flights",
-                "serpapi": "Google (SerpApi)", "duffel": "Duffel", "mock": "mock"}
+                "serpapi": "Google (SerpApi)", "mock": "mock"}
 
 
 def eur(v):
@@ -121,7 +121,7 @@ def render(deals, recaps, today, dashboard_url=None, errors=()):
         parts.append(f"<p style='color:#c0392b'>⚠️ {len(errors)} API error(s) during the "
                      f"scan: {h.escape('; '.join(errors)[:600])}</p>")
     foot = ("flight-price-scanning · prices in EUR from Aviasales (cache ~48h), Google Flights "
-            "(live, incl. 1 checked-bag fee), SerpApi, Duffel — verify before booking")
+            "(live, incl. 1 checked-bag fee), SerpApi — verify before booking")
     if dashboard_url:
         foot += f" · <a href='{dashboard_url}'>dashboard</a>"
     parts.append(f"<p style='color:#999;font-size:12px;margin-top:20px'>{foot}</p></body></html>")

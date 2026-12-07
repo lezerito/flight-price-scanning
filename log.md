@@ -4,6 +4,13 @@ One entry per date, newest first. Append an entry for every session that
 changes code, config, data handling, or project status.
 
 
+
+## 2026-12-07 — Duffel removed, Google via SerpApi only (option B)
+
+- User decisions: drop Duffel (paid); Google Flights through SerpApi only,
+  fast-flights stays disabled on Actions (local Mac job = maybe later).
+- Removed `tools/duffel_client.py`, its config/workflow/doc references.
+- SerpApi goes live as soon as the `SERPAPI_KEY` secret is set.
 ## 2026-12-06 (2) — multi-source: Google Flights, SerpApi, Duffel
 
 - New sources (config `sources`, each optional): `google_flights` via
