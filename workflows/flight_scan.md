@@ -40,6 +40,11 @@ collecting/learning with no machine of ours running.
 | `google_flights` (fast-flights scraper) | none | free | exact date × origin city (66/day) | price **includes 1 checked-bag fee** (`checked_bags=1`) |
 | `serpapi` (Google Flights API) | `SERPAPI_KEY` | free tier 250/month | exact date, all JP airports → all NYC airports in one call; 7/day rotating | from fare extensions text (best effort) |
 
+- **SerpApi limits (probe 2026-12-07)**: an 8-airport `departure_id` list
+  returns "hasn't returned any results"; 5 airports (HND,NRT,KIX,FUK,CTS)
+  works, as do 2-airport lists and kgmids (/m/07dfk Tokyo, /m/02_286 NYC).
+  One-way results carry no checked-bag text → baggage "unknown". "No
+  results" responses still count against the quota.
 - Quota sources rotate through (origin, date) jobs day by day (`rotate()`),
   so the whole window is covered every few days.
 - A source failing 3 times in a row is dropped for that day (blocked/quota)

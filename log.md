@@ -10,7 +10,10 @@ changes code, config, data handling, or project status.
 - User decisions: drop Duffel (paid); Google Flights through SerpApi only,
   fast-flights stays disabled on Actions (local Mac job = maybe later).
 - Removed `tools/duffel_client.py`, its config/workflow/doc references.
-- SerpApi goes live as soon as the `SERPAPI_KEY` secret is set.
+- `SERPAPI_KEY` set by the user; first Actions run: 27 fares but 5 of 7
+  dates empty. Probe workflow (4 searches, since removed) showed the
+  8-airport departure list breaks Google; switched to HND,NRT,KIX,FUK,CTS.
+  SerpApi one-way results have no bag info → shown as "unknown".
 ## 2026-12-06 (2) — multi-source: Google Flights, SerpApi, Duffel
 
 - New sources (config `sources`, each optional): `google_flights` via

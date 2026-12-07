@@ -16,7 +16,9 @@ API = "https://serpapi.com/search"
 
 
 def baggage_from_extensions(exts):
-    """Best-effort checked-bag status from Google's fare extensions text."""
+    """Best-effort checked-bag status from Google's fare extensions text.
+    Probe 2026-12-07: one-way JP→NYC results carry no bag text at all (only
+    legroom/CO2), so this usually returns None ("unknown")."""
     text = " ".join(exts or []).lower()
     if "checked bag" not in text and "checked baggage" not in text:
         return None
@@ -51,12 +53,7 @@ def one_way_prices(origins, destinations, date, currency="EUR", max_stops=1):
         raise RuntimeError(data["error"])
     link = (data.get("search_metadata") or {}).get("google_flights_url")
     trips = (data.get("best_flights") or []) + (data.get("other_flights") or [])
-    exts = sorted({e for f in trips for e in (f.get("extensions") or [])}
-                  | {e for f in trips for l in f.get("flights") or []
-                     for e in (l.get("extensions") or []) if "bag" in e.lower()})
-    print(f"  serpapi {date}: {len(trips)} raw results"
-          f"{' (' + data['error'] + ')' if data.get('error') else ''}; "
-          f"bag texts: {exts[:6]}")
+    print(f"  serpapi {date}: {len(trips)} raw results")
     out = []
     for f in (data.get("best_flights") or []) + (data.get("other_flights") or []):
         legs = f.get("flights") or []

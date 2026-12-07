@@ -59,18 +59,15 @@
         "HND",
         "NRT",
         "KIX",
-        "ITM",
-        "NGO",
         "FUK",
-        "CTS",
-        "OKA"
+        "CTS"
       ],
       "destination_airports": [
         "JFK",
         "EWR",
         "LGA"
       ],
-      "_note": "free tier 250/month -> 7/day rotating through dates; SERPAPI_KEY"
+      "_note": "free tier 250/month -> 7/day rotating through dates; SERPAPI_KEY. Max ~5 departure airports: the 8-airport list returns no results (probe 2026-12-07)"
     }
   }
 }
