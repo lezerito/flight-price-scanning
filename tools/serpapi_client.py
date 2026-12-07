@@ -43,12 +43,20 @@ def one_way_prices(origins, destinations, date, currency="EUR", max_stops=1):
     }, timeout=90)
     resp.raise_for_status()
     data = resp.json()
-    if data.get("error"):
+    if data.get("error") and not (data.get("best_flights") or data.get("other_flights")):
         # "no results" is reported as an error by SerpApi; treat as empty.
         if "hasn't returned any results" in data["error"]:
+            print(f"  serpapi {date}: no results")
             return []
         raise RuntimeError(data["error"])
     link = (data.get("search_metadata") or {}).get("google_flights_url")
+    trips = (data.get("best_flights") or []) + (data.get("other_flights") or [])
+    exts = sorted({e for f in trips for e in (f.get("extensions") or [])}
+                  | {e for f in trips for l in f.get("flights") or []
+                     for e in (l.get("extensions") or []) if "bag" in e.lower()})
+    print(f"  serpapi {date}: {len(trips)} raw results"
+          f"{' (' + data['error'] + ')' if data.get('error') else ''}; "
+          f"bag texts: {exts[:6]}")
     out = []
     for f in (data.get("best_flights") or []) + (data.get("other_flights") or []):
         legs = f.get("flights") or []
