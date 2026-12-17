@@ -6,6 +6,22 @@ changes code, config, data handling, or project status.
 
 
 
+## 2026-12-17 — Aviasales diagnosis, sources box, Google verdict, Mac job, cron catch-up
+
+- User asked why only SerpApi fares arrive. Diagnosis: Aviasales has had 0
+  fares in the Feb 17–27 window since 2026-12-12 (all endpoints checked
+  live; only Feb 1–9 for TYO, nothing for other JP cities). Cache = recent
+  user searches; not a bug.
+- Email: new "Sources today" box (per source: fares, searches, why empty).
+- SerpApi `price_insights` stored in `google_insights`, shown as "Google's
+  price verdict", new deal rule `google_below_typical`. Not yet verified on
+  a live response (no SERPAPI_KEY locally) → check the next run's log.
+- Workflow fires 4×/day + `--once-a-day` guard (`runs` table): 2026-12-14
+  had no run, others were 10-18h late.
+- Mac job: `tools/mac_google_scan.py` + `tools/mac/install.sh` (launchd
+  08:00 JST, clone in ~/.flight-scanner). Live test: 435 fares / 66
+  searches / 0 errors, best €481 HND→YYZ→EWR AC+UA (bag fee incl.).
+  Full pipeline verified on a DB copy (inbox ingest, guard, email render).
 ## 2026-12-07 (2) — full flight details in the daily email
 
 - User wants every flight's details in the email, no clicking. New

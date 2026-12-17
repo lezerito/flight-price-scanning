@@ -38,6 +38,25 @@ CREATE TABLE IF NOT EXISTS deals (
     pct_below_median REAL,
     emailed INTEGER DEFAULT 0
 );
+
+-- Google's own price verdict per departure date (SerpApi price_insights).
+CREATE TABLE IF NOT EXISTS google_insights (
+    observed_at TEXT NOT NULL,
+    watch TEXT NOT NULL,
+    depart_date TEXT NOT NULL,
+    lowest_price REAL,                  -- cheapest fare Google saw for that date
+    price_level TEXT,                   -- low | typical | high
+    typical_low REAL,                   -- Google's usual range for the route/date
+    typical_high REAL,
+    PRIMARY KEY (observed_at, watch, depart_date)
+);
+
+-- One row per completed daily run (the workflow fires several times a day;
+-- only the first run of a UTC day scans).
+CREATE TABLE IF NOT EXISTS runs (
+    run_date TEXT PRIMARY KEY,
+    finished_at TEXT NOT NULL
+);
 """
 
 

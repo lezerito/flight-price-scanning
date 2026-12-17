@@ -35,7 +35,8 @@
     "percentile_min_drop_pct": 10,
     "economy_drop_pct": 25,
     "business_drop_pct": 30,
-    "absolute_below_eur": 450
+    "absolute_below_eur": 450,
+    "google_below_typical": true
   },
   "recap": {
     "top_n": 8
@@ -49,7 +50,8 @@
       "enabled": false,
       "checked_bags": 1,
       "pause_s": 1.0,
-      "_note": "fast-flights scraper, free, no key; price includes 1 checked bag fee. DISABLED 2026-12-06: Google blocks GitHub Actions IPs (works from a home connection)"
+      "_note": "fast-flights scraper, free, no key; price includes 1 checked bag fee. Google blocks GitHub Actions IPs, so enabled=false here and the user's Mac runs it daily (tools/mac_google_scan.py, installed by tools/mac/install.sh) and pushes data/inbox/*.json, loaded by the cloud run. mac_job=true makes the email warn when no fresh Mac scan arrived.",
+      "mac_job": true
     },
     "serpapi": {
       "enabled": true,

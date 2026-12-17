@@ -29,9 +29,27 @@ EUR with booking links + checked-bag info, and publish an HTML dashboard.
 4. `tools/build_dashboard.py` — regenerates `docs/index.html`.
 
 ## Scheduling
-`.github/workflows/daily-scan.yml` runs everything daily at 06:00 UTC and
-commits `data/` + `docs/` back to the repo. This is how the system keeps
-collecting/learning with no machine of ours running.
+`.github/workflows/daily-scan.yml` fires 4×/day (01:23, 07:23, 13:23, 19:23
+UTC) with `run_daily.py --once-a-day`: the first run of the UTC day scans,
+emails and records itself in the `runs` table; later runs exit at once.
+Reason (2026-12-17): GitHub delayed the single 06:00 cron by up to 18h and
+skipped 2026-12-14 entirely. Manual `workflow_dispatch` runs always scan.
+The commit step uses `git add -A` (inbox deletions) and pull --rebase before
+push (the Mac job may have pushed meanwhile).
+
+### Mac job (free Google Flights scan)
+Google blocks fast-flights from GitHub runners, so the user's Mac runs
+`tools/mac_google_scan.py` daily at 08:00 JST (launchd, installed by
+`bash tools/mac/install.sh`; runs on wake if the Mac slept through it).
+It lives in a dedicated clone `~/.flight-scanner/repo` (macOS blocks
+background jobs from ~/Documents), scans every watch city × every day
+(66 searches, ~3 min, 1 checked-bag fee included) and pushes one file
+`data/inbox/google_flights-<UTC stamp>.json`. The cloud run loads the newest
+file if < 26h old as today's `google_flights` rows (`scan.ingest_inbox`) and
+deletes files > 3 days old. Missing/stale file → ⚠️ line in the email
+(`sources.google_flights.mac_job`). Log: `~/.flight-scanner/scan.log`;
+run now: `launchctl kickstart gui/$(id -u)/com.flightscanner.google`;
+remove: `bash tools/mac/install.sh uninstall`.
 
 ## Sources (config `sources`; each optional, skipped if its key is missing)
 | Source | Key | Cost | Granularity | Bag info |
@@ -45,6 +63,17 @@ collecting/learning with no machine of ours running.
   works, as do 2-airport lists and kgmids (/m/07dfk Tokyo, /m/02_286 NYC).
   One-way results carry no checked-bag text → baggage "unknown". "No
   results" responses still count against the quota.
+- **SerpApi `price_insights`** (Google's own verdict: `price_level`
+  low/typical/high, `typical_price_range`, `lowest_price`) is stored per
+  searched date in `google_insights`, shown in the email, and is a deal rule:
+  today's best below the bottom of Google's usual range for its date
+  (`deal_rules.google_below_typical`). Not every response carries it.
+- **Aviasales empty since 2026-12-12 (diagnosed 2026-12-17)**: not a bug —
+  all Aviasales endpoints (prices_for_dates, grouped_prices, month-matrix,
+  calendar, cheap) only hold Feb 1–9 fares for TYO→NYC, none on Feb 17–27,
+  and nothing at all for OSA/NGO/FUK/SPK/OKA→NYC. The cache only holds what
+  Aviasales users searched recently. The email's "Sources today" box now
+  says so instead of staying silent.
 - Quota sources rotate through (origin, date) jobs day by day (`rotate()`),
   so the whole window is covered every few days.
 - A source failing 3 times in a row is dropped for that day (blocked/quota)

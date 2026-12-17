@@ -2,6 +2,10 @@
 
 This is what GitHub Actions runs. Each step is fault-isolated: a mail failure
 never loses scan data.
+
+--once-a-day: exit at once if today's (UTC) run already finished. The
+workflow fires several times a day because GitHub delays or drops scheduled
+runs; only the first one that gets through scans and emails.
 """
 import datetime as dt
 import json
@@ -24,13 +28,18 @@ def main():
               "(see README) or run with --mock. Nothing scanned.")
         return
 
-    errors = []
+    errors, hl = [], []
     conn = db.connect()
+    if "--once-a-day" in sys.argv and conn.execute(
+            "SELECT 1 FROM runs WHERE run_date=?", (today,)).fetchone():
+        print(f"already scanned today ({today} UTC) — nothing to do")
+        conn.close()
+        return
     with conn:
         if mock:
             print(f"[1/4] mock scan: {scan.scan_mock(conn, cfg, today)} observations")
         else:
-            counts, errors = scan.scan_all(conn, cfg, today)
+            counts, errors, hl = scan.scan_all(conn, cfg, today)
             print(f"[1/4] scan: {counts}, {len(errors)} errors")
 
     with conn:
@@ -43,7 +52,7 @@ def main():
     try:
         if os.environ.get("SKIP_EMAIL") == "true":
             raise RuntimeError("SKIP_EMAIL=true (manual test run), not sending")
-        sent = send_alert.send(deals, recaps, today, cfg.get("dashboard_url"), errors)
+        sent = send_alert.send(deals, recaps, today, cfg.get("dashboard_url"), errors, hl)
         if sent and deals:
             with conn:
                 conn.executemany("UPDATE deals SET emailed=1 WHERE id=?",
@@ -51,6 +60,10 @@ def main():
         print("[3/4] daily email done")
     except Exception as e:
         print(f"[3/4] email failed (non-fatal): {e}")
+    if not mock:
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO runs VALUES (?, ?)",
+                         (today, dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")))
     conn.close()
 
     import build_dashboard

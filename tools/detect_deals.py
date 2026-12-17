@@ -5,7 +5,9 @@ grouped by the `watch` column). A deal fires when today's best:
   - is under the absolute target (`absolute_below_eur`) — works from day 1, or
   - is at/below the rolling-window percentile AND at least
     `percentile_min_drop_pct`% under the rolling median, or
-  - is `economy_drop_pct`% (business: `business_drop_pct`) under the median.
+  - is `economy_drop_pct`% (business: `business_drop_pct`) under the median, or
+  - is under the bottom of Google's "usual price" range for its departure
+    date (SerpApi price_insights; `google_below_typical`, default on).
 The relative rules need `min_history_days` of history (cold start).
 Same watch won't re-flag within 3 days unless ≥1% cheaper — the daily recap
 email still shows the current best every day.
@@ -44,6 +46,13 @@ def daily_history(conn, watch_name, start, end):
         (watch_name, start, end))]
 
 
+def google_verdicts(conn, watch_name, today):
+    """{depart_date: insight row} from today's SerpApi searches."""
+    return {r["depart_date"]: dict(r) for r in conn.execute(
+        """SELECT * FROM google_insights WHERE watch=? AND observed_at=?
+           ORDER BY depart_date""", (watch_name, today))}
+
+
 def detect(conn, cfg, today):
     rules = cfg["deal_rules"]
     today_d = dt.date.fromisoformat(today)
@@ -72,6 +81,12 @@ def detect(conn, cfg, today):
                                f"last {len(history)} days, {pct_below:.0f}% under median")
             elif pct_below >= drop_needed:
                 reasons.append(f"{pct_below:.0f}% below {len(history)}-day median")
+        g = google_verdicts(conn, watch["name"], today).get(best["depart_date"])
+        if (rules.get("google_below_typical", True) and g and g["typical_low"]
+                and price < g["typical_low"]):
+            hi = f"–€{g['typical_high']:.0f}" if g["typical_high"] else ""
+            reasons.append(f"under Google's usual range (€{g['typical_low']:.0f}{hi}) "
+                           "for that date")
         if not reasons:
             continue
         recent = conn.execute(
@@ -142,6 +157,7 @@ def recap(conn, cfg, today):
             "median": round(statistics.median(history), 2)
                       if len(history) >= rules["min_history_days"] else None,
             "history_days": len(history),
+            "google": list(google_verdicts(conn, watch["name"], today).values()),
         })
     return out
 
