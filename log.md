@@ -22,6 +22,12 @@ changes code, config, data handling, or project status.
   08:00 JST, clone in ~/.flight-scanner). Live test: 435 fares / 66
   searches / 0 errors, best €481 HND→YYZ→EWR AC+UA (bag fee incl.).
   Full pipeline verified on a DB copy (inbox ingest, guard, email render).
+- Installed on the Mac (launchd 08:00 JST), first run pushed 419 fares.
+  Test Actions run (skip_email): Mac file ingested (419), Aviasales 0,
+  SerpApi 34 — but 5/7 searches "no results" and `price_insights` absent on
+  both multi-airport responses. Idea (not done, would cost quota to test):
+  SerpApi with city kgmids (/m/07dfk Tokyo → /m/02_286 NYC) may give the
+  verdict and fewer empty searches.
 ## 2026-12-07 (2) — full flight details in the daily email
 
 - User wants every flight's details in the email, no clicking. New
