@@ -6,6 +6,12 @@ changes code, config, data handling, or project status.
 
 
 
+## 2026-12-18 — README rewritten as full documentation (French)
+
+- README.md = user documentation: how it works, sources, email, dashboard,
+  deal rules, Mac job commands, config fields, setup, local testing, files,
+  troubleshooting, limits. `.env.example` gains SERPAPI_KEY.
+
 ## 2026-12-17 — Aviasales diagnosis, sources box, Google verdict, Mac job, cron catch-up
 
 - User asked why only SerpApi fares arrive. Diagnosis: Aviasales has had 0
